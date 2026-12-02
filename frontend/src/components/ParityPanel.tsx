@@ -88,10 +88,11 @@ const STATUS_LABEL: Record<Status, string> = {
   skipped: "—",
 };
 
-// provider 그룹 — 상단 요약 카드 + 우측 상세 바 단위
-function providerOf(modelId: string): string {
+// provider 그룹 — 상단 요약 카드 + 우측 상세 바 단위. Amazon = Nova 2.0 Lite와 Ergo 1.0(v2.46.0 — 그 전에는 "nova"만 읽었다).
+// "amazon." 앞은 id의 처음, 프로파일 접두의 "."(global.amazon.…), in-region 키의 ":"(bedrock:<region>:amazon.…) 중 하나다.
+export function providerOf(modelId: string): string {
   if (modelId.startsWith("openai:")) return "OpenAI";
-  if (modelId.includes("nova")) return "Amazon";
+  if (/(^|[.:])amazon\./.test(modelId)) return "Amazon";
   return "Anthropic";
 }
 

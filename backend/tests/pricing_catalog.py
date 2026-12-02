@@ -4,7 +4,8 @@
 (us-east-2, us-west-2 채널 8개 제외, GPT 6 Astra 인리전 us-west-2 → us-east-1) − v2.39.0 Claude Opus 4.7, Opus 4.6, Sonnet 4.6,
 Haiku 4.5(Global, US, CP)와 GPT 5.4(us-east-1) 12채널 + v2.41.0 Claude Fable 5.2(Global, US, CP) − v2.42.0 Claude Fable 5(Global, US, CP) − v2.43.0 Claude Opus 4.8(Global, US, CP),
 GPT 5.6 Sol, Terra, Luna(Global, us-east-1)와 GPT 5.5(us-east-1) 10채널 + v2.44.0 GPT 6.2 Astra, GPT 6.2 Sol(Global, US,
-us-east-1) 6채널 + v2.45.0 GPT 5.6 Sol, Terra, Luna(Global, us-east-1) 6채널 복귀 = 활성 51채널. 수집 대상 아님."""
+us-east-1) 6채널 + v2.45.0 GPT 5.6 Sol, Terra, Luna(Global, us-east-1) 6채널 복귀 + v2.46.0 Amazon Ergo 1.0(Global, US) 2채널
+= 활성 53채널. 수집 대상 아님."""
 
 _GU = ("global", "us")
 _CLAUDE = [  # (FM id, family_key, family, Bedrock 채널) — global/us는 CRIS 프로파일, AWS 리전은 in-region 온디맨드
@@ -53,6 +54,9 @@ def _bedrock_id(fm: str, channel: str) -> str:
 EXPECTED_IDENTITY: dict[str, tuple[str, str, str, str, str, str]] = {
     **{_bedrock_id(fm, c): (fk, fam, "anthropic", _channel(c), "offer", fm) for fm, fk, fam, cs in _CLAUDE for c in cs},
     "us.amazon.nova-2-lite-v1:0": ("nova-2-lite", "Nova 2.0 Lite", "amazon", "us", "pricelist", "nova-2-lite"),
+    # Amazon Ergo 1.0 (v2.46.0) — Price List, 채널마다 usagetype이 달라 source_ref가 "<family_key>:<채널>"이다
+    "global.amazon.ergo-1.0": ("ergo-1.0", "Ergo 1.0", "amazon", "global", "pricelist", "ergo-1.0:global"),
+    "us.amazon.ergo-1.0": ("ergo-1.0", "Ergo 1.0", "amazon", "us", "pricelist", "ergo-1.0:us"),
     **{f"anthropic:{_CP_IDS[fk]}": (fk, fam, "anthropic", "cp", "anthropic_doc", fam) for _, fk, fam, _ in _CLAUDE if fk in _CP_IDS},
     **{_openai_id(fm, r): (fk, fam, "openai", _channel(r), "offer", fm) for fm, fk, fam, rs in _OPENAI for r in rs},
 }

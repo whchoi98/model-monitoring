@@ -238,17 +238,54 @@ describe("sortModels — Bedrock In-Region (ap-northeast-2)", () => {
   });
 });
 
-// GPT 6.2 Astra, GPT 6.2 Sol (v2.44.0) — OpenAI 블록 최상단 두 family(Nova 다음, GPT 6.1 Sol 앞). 채널은 Global → US → us-east-1.
+// Amazon Ergo 1.0 (v2.46.0, ADR-041) — Nova 2.0 Lite 바로 다음 family(Amazon 묶음), OpenAI 블록 앞. 채널은 Global → US.
+describe("sortModels — Amazon Ergo 1.0", () => {
+  it("ranks Ergo 1.0 right after Nova 2.0 Lite and before every GPT family", () => {
+    const ergo = familyRank("Bedrock Ergo 1.0 (Global)");
+    expect(ergo).toBe(familyRank("Bedrock Nova 2.0 Lite (US)") + 1);
+    expect(familyRank("Bedrock Ergo 1.0 (US)")).toBe(ergo);
+    expect(ergo).toBeGreaterThan(familyRank("Bedrock Claude Haiku 5.5 (US)"));
+    expect(ergo).toBeLessThan(familyRank("OpenAI GPT 6.2 Astra (Global)"));
+    expect(channelRank("Bedrock Ergo 1.0 (Global)")).toBe(1);
+    expect(channelRank("Bedrock Ergo 1.0 (US)")).toBe(2);
+  });
+
+  it("sorts Global before US as one family, after Nova", () => {
+    const rows = [
+      { model_name: "OpenAI GPT 6.2 Astra (Global)" },
+      { model_name: "Bedrock Ergo 1.0 (US)" },
+      { model_name: "Bedrock Nova 2.0 Lite (US)" },
+      { model_name: "Bedrock Ergo 1.0 (Global)" },
+    ];
+    expect(sortResults(rows).map((r) => r.model_name)).toEqual([
+      "Bedrock Nova 2.0 Lite (US)",
+      "Bedrock Ergo 1.0 (Global)",
+      "Bedrock Ergo 1.0 (US)",
+      "OpenAI GPT 6.2 Astra (Global)",
+    ]);
+    expect(groupByFamily(rows).map((g) => g.length)).toEqual([1, 2, 1]);
+    for (const row of rows) expect(isExcludedModel(row.model_name)).toBe(false);
+  });
+
+  it("orders the reliability families Nova 2.0 Lite, Ergo 1.0, then GPT", () => {
+    const alphabetical = ["Ergo 1.0", "GPT 6.2 Astra", "Nova 2.0 Lite"].map((family) => ({ family }));
+    expect(sortByFamily(alphabetical).map((group) => group.family)).toEqual(["Nova 2.0 Lite", "Ergo 1.0", "GPT 6.2 Astra"]);
+  });
+});
+
+// GPT 6.2 Astra, GPT 6.2 Sol (v2.44.0) — OpenAI 블록 최상단 두 family(Amazon 묶음 다음, GPT 6.1 Sol 앞). 채널은 Global → US → us-east-1.
+// v2.46.0부터 Amazon 묶음이 Nova 2.0 Lite, Ergo 1.0 둘이라 GPT 6.2 Astra는 Ergo 1.0 바로 다음이다(v2.45.x까지는 Nova 바로 다음).
 // FAMILY_ORDER는 includes 매칭이다 — "GPT 6.2 Astra" 라벨은 "GPT 6 Astra"를, "GPT 6.2 Sol"은 "GPT 6 Sol"을 포함하지 않는다.
 describe("sortModels — GPT 6.2 Astra and GPT 6.2 Sol", () => {
-  it("ranks GPT 6.2 Astra then GPT 6.2 Sol right after Nova and right before GPT 6.1 Sol", () => {
+  it("ranks GPT 6.2 Astra then GPT 6.2 Sol right after the Amazon families and right before GPT 6.1 Sol", () => {
     const astra = familyRank("OpenAI GPT 6.2 Astra (Global)");
-    expect(astra).toBe(familyRank("Bedrock Nova 2.0 Lite (US)") + 1);
+    expect(astra).toBe(familyRank("Bedrock Ergo 1.0 (Global)") + 1);
+    expect(astra).toBe(familyRank("Bedrock Nova 2.0 Lite (US)") + 2);
     expect(familyRank("OpenAI GPT 6.2 Sol (US)")).toBe(astra + 1);
     expect(familyRank("OpenAI GPT 6.1 Sol (Global)")).toBe(astra + 2);
     expect(astra).not.toBe(familyRank("OpenAI GPT 6 Astra (Global)"));
     expect(familyRank("OpenAI GPT 6.2 Sol (Global)")).not.toBe(familyRank("OpenAI GPT 6 Sol (Global)"));
-    expect(FAMILY_ORDER.slice(8, 11)).toEqual(["GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol"]);
+    expect(FAMILY_ORDER.slice(9, 12)).toEqual(["GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol"]);
   });
 
   it("sorts each family's three channels Global → US → us-east-1, apart from GPT 6 Astra and GPT 6 Sol", () => {
@@ -406,9 +443,10 @@ describe("isExcludedModel — families left out of monitoring", () => {
   });
 
   it("keeps every family still monitored", () => {
-    // v2.45.0: GPT 5.6 Sol, Terra and Luna came back at the end (15 in v2.44.0, when GPT 6.2 Astra and GPT 6.2 Sol joined; 13 in
-    // v2.43.0, when Opus 4.8, GPT 5.6 Sol, Terra, Luna and GPT 5.5 left; 18 in v2.42.0)
-    expect(FAMILY_ORDER).toHaveLength(18);
+    // v2.46.0: Amazon Ergo 1.0 joined right after Nova 2.0 Lite (18 in v2.45.0, when GPT 5.6 Sol, Terra and Luna came back at the
+    // end; 15 in v2.44.0, when GPT 6.2 Astra and GPT 6.2 Sol joined; 13 in v2.43.0)
+    expect(FAMILY_ORDER).toHaveLength(19);
+    expect(FAMILY_ORDER.slice(7, 9)).toEqual(["Nova 2.0 Lite", "Ergo 1.0"]);
     expect(FAMILY_ORDER.slice(-4)).toEqual(["GPT 6 Luna", "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna"]);
     for (const family of FAMILY_ORDER) expect(isExcludedModel(family), family).toBe(false);
     for (const family of ["Claude Opus 4.7", "Claude Opus 4.6", "Claude Sonnet 4.6", "Claude Haiku 4.5", "GPT 5.4", "Claude Fable 5",

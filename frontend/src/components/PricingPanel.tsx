@@ -3,11 +3,12 @@
 import PageHeading from "./PageHeading";
 import { useT as usePageCopy } from "@/lib/i18n-context";
 
-// 비용 단가 (v2.30.0, v2.31.0) — GET /api/pricing 단일 출처. 제공사 섹션(Anthropic Claude, OpenAI, Amazon Nova), 행 순서,
+// 비용 단가 (v2.30.0, v2.31.0) — GET /api/pricing 단일 출처. 제공사 섹션(Anthropic Claude, OpenAI, Amazon — Nova 2.0 Lite와
+// Ergo 1.0의 묶음, v2.46.0. 그 전에는 "Amazon Nova"), 행 순서,
 // 각주 번호는 응답 그대로 쓴다. 열은 제공사마다 PROVIDER_COLUMNS다: 첫 열은 Anthropic이 Claude Platform on AWS, OpenAI가
-// OpenAI 공식 가격(비용 계산에 쓰지 않는 참고 가격)이고, Amazon Nova는 머리글과 칸을 모두 비운다(aria-hidden,
+// OpenAI 공식 가격(비용 계산에 쓰지 않는 참고 가격)이고, Amazon은 머리글과 칸을 모두 비운다(aria-hidden,
 // data-tier="none"). 이어서 AWS Bedrock - Global CRIS, AWS Bedrock - US CRIS, AWS Bedrock - In Region이다.
-// 프런트가 모르는 제공사(새 백엔드)는 columnsFor의 기본 열(Nova와 같은 빈 첫 열)로 그리고 섹션 이름은 제공사 문자열이다.
+// 프런트가 모르는 제공사(새 백엔드)는 columnsFor의 기본 열(Amazon과 같은 빈 첫 열)로 그리고 섹션 이름은 제공사 문자열이다.
 // 세 표는 같은 고정 열 폭(table-fixed, <col> 5개)이라 데스크톱에서 열 위치가 같다.
 // 단가 셀은 입력 / 출력 줄, 프롬프트 캐싱 줄(data-cache-line), GPT 긴 컨텍스트 줄(data-long-line), 모델 ID(토글), 배지 순서다.
 // 캐시와 긴 컨텍스트 단가는 표시만 하고, 비용 화면은 입력과 출력 단가로 계산한다.
@@ -41,7 +42,7 @@ const HIGHLIGHT_MS = 1500;
 const PROVIDER_LABELS: Record<PricingFamily["provider"], string> = {
   anthropic: "Anthropic Claude",
   openai: "OpenAI",
-  amazon: "Amazon Nova",
+  amazon: "Amazon",
 };
 
 /** Section title of a provider; one the frontend does not know (a newer backend) is titled by its own name. */
@@ -79,8 +80,8 @@ const NOTES: { en: string; ko: string }[] = [
     ko: "GPT의 AWS Bedrock - US CRIS와 In Region 단가는 같다. AWS가 두 채널 모두 OpenAI 공식 가격에 10%를 더하고, Global CRIS는 OpenAI 공식 가격과 같다",
   },
   {
-    en: "Cache write is the Claude 5-minute cache price, OpenAI's cache writes price and the Nova cache write price, and 1h write is the Claude 1-hour cache price",
-    ko: "캐시 쓰기는 Claude의 5분 캐시, OpenAI 공식 문서의 cache writes, Nova의 캐시 쓰기 단가이고, 1시간 쓰기는 Claude의 1시간 캐시 단가다",
+    en: "Cache write is the Claude 5-minute cache price, OpenAI's cache writes price, the Nova cache write price and the Ergo 30-minute cache write price, and 1h write is the Claude 1-hour cache price",
+    ko: "캐시 쓰기는 Claude의 5분 캐시, OpenAI 공식 문서의 cache writes, Nova의 캐시 쓰기, Ergo의 30분 캐시 쓰기 단가이고, 1시간 쓰기는 Claude의 1시간 캐시 단가다",
   },
   {
     en: "Long-context prices apply to GPT requests above OpenAI's short-context limit and to Claude Haiku 5.5 prompts over 100K tokens",
@@ -202,7 +203,7 @@ function useTableScrollCue() {
 
 /**
  * The scrolling box of one provider table. On a phone only the first price column fits (Claude Platform on AWS, OpenAI
- * official price, or Nova's blank column), so the AWS Bedrock prices sit off screen and a Nova row looks empty. A hint
+ * official price, or the Amazon table's blank column), so the AWS Bedrock prices sit off screen and an Amazon row looks empty. A hint
  * above the table (hidden once scrolled, space kept so the table does not jump) and a fade on the right edge say there
  * is more.
  */
@@ -628,7 +629,7 @@ export function PricingContent({ data, lang, today, highlight, onFootnote, highl
                   <tr className="text-gray-500">
                     <th scope="col" className={`${STICKY} border-b border-gray-800 py-2 pr-3 text-left align-bottom font-medium`}>{L("Model", "모델")}</th>
                     {columns.map((key, i) => (key === null ? (
-                      // Nova's blank first column: no title, same width, so the three tables line up.
+                      // The Amazon table's blank first column: no title, same width, so the three tables line up.
                       <td key={`blank-${i}`} aria-hidden="true" data-tier="none" className="border-b border-gray-800 px-2 py-2" />
                     ) : (
                       <th key={key} scope="col" className="break-keep border-b border-gray-800 px-2 py-2 text-left align-bottom font-medium">

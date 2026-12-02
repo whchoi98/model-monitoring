@@ -26,6 +26,9 @@ const MODEL_COLORS: Record<string, string> = {
   "Claude Haiku 5.5": "bg-orange-700",
   "Claude Haiku 5.5 (Global)": "bg-orange-600",
   "Nova 2.0 Lite": "bg-amber-600",
+  // Amazon Ergo 1.0 (v2.46.0) — Global CRIS, US CRIS. 대시보드 추세 차트와 같은 노랑 계열(배지 텍스트는 흰색이라 짙은 단계).
+  "Ergo 1.0": "bg-yellow-800",
+  "Ergo 1.0 (Global)": "bg-yellow-700",
   // GPT 6 Astra (v2.25.0) — Global CRIS / US CRIS / 인리전 (배지 텍스트는 흰색). 인리전은 v2.38.0부터 us-east-1(그 전 us-west-2).
   "GPT 6 Astra (Global)": "bg-lime-900",
   "GPT 6 Astra (US)": "bg-emerald-900",
@@ -95,6 +98,8 @@ export function extractModelName(key: string, tokens: Map<string, string>): stri
   }
   if (modelId.includes("haiku-5-5")) return `Claude Haiku 5.5${claudeSuffix}`;
   if (modelId.includes("nova")) return "Nova 2.0 Lite";
+  // Amazon Ergo 1.0 (v2.46.0) — Claude와 같은 표기: global.* → " (Global)", us.*는 서픽스 없음.
+  if (modelId.includes("amazon.ergo")) return `Ergo 1.0${claudeSuffix}`;
   if (modelId.startsWith("openai:")) {
     // openai:<region>:<actual_id> — region 직접 파싱.
     // pseudo-region "1p" → "1P", "global"(Bedrock global CRIS) → "Global" 표기.

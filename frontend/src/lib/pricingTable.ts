@@ -24,8 +24,9 @@ export function tierLabel(key: PricingTierKey, lang: "ko" | "en"): string {
 }
 
 /**
- * Price columns of each provider table, in display order. `null` is Amazon Nova's blank first column: its header
- * and cells stay empty so the three tables keep the same column positions.
+ * Price columns of each provider table, in display order. `null` is the Amazon table's blank first column (Nova 2.0 Lite
+ * and Ergo 1.0 have no vendor-direct price): its header and cells stay empty so the three tables keep the same column
+ * positions.
  */
 export const PROVIDER_COLUMNS: Record<PricingFamily["provider"], (PricingTierKey | null)[]> = {
   anthropic: ["cp", "global", "us", "in_region"],

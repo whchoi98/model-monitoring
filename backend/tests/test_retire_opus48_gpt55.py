@@ -45,7 +45,7 @@ def test_the_four_channels_are_out_of_the_catalog_and_the_cp_targets():
     assert families == ["GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol",
                         "GPT 6 Luna", "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna"]
     assert prober._OPENAI_1P_MODEL_SPECS == []  # the dormant 1P specs were GPT 5.5 and 5.6 only, none came back
-    assert len(ACTIVE_MODELS) == 51  # 39 in v2.43.0, 45 in v2.44.0
+    assert len(ACTIVE_MODELS) == 53  # 39 in v2.43.0, 45 in v2.44.0, 51 in v2.45.0
 
 
 def test_cp_discovery_leaves_claude_opus_4_8_unregistered():

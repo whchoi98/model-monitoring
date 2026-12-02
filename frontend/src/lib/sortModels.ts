@@ -1,5 +1,5 @@
 // 모델 카드/이력 정렬 공통 유틸.
-// 1차: 모델 family 우선순위 (Fable 5.2 > Fable 5.1 > Opus 5.5 > Opus 5 > ... > Haiku 5.5 > Nova > GPT 6.x > GPT 5.6)
+// 1차: 모델 family 우선순위 (Fable 5.2 > Fable 5.1 > Opus 5.5 > Opus 5 > ... > Haiku 5.5 > Nova > Ergo > GPT 6.x > GPT 5.6)
 // ⚠️ includes 매칭이므로 "Claude Fable 5"는 "Claude Fable 5.1", "Claude Fable 5.2" 라벨에도, "Claude Opus 5"는 "Claude Opus 5.5"
 // 라벨에도 포함된다 — 더 긴 이름(5.2, 5.1, 5.5)이 반드시 앞에 와야 함.
 // "Claude Sonnet 5"도 "Claude Sonnet 5.5" 라벨에 포함된다(v2.32.0).
@@ -15,6 +15,7 @@ export const FAMILY_ORDER = [
   "Claude Sonnet 5",
   "Claude Haiku 5.5",
   "Nova 2.0 Lite",
+  "Ergo 1.0", // v2.46.0 (2026-12-02, ADR-041) — Nova 2.0 Lite와 함께 Amazon 묶음
   "GPT 6.2 Astra",
   "GPT 6.2 Sol",
   "GPT 6.1 Sol",

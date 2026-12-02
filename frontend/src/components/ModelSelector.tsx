@@ -14,20 +14,20 @@ interface ModelGroup {
   models: ModelInfo[];
 }
 
-function groupModels(models: ModelInfo[]): ModelGroup[] {
+export function groupModels(models: ModelInfo[]): ModelGroup[] {
   // 모니터링 채널 체계와 동일하게 그룹화:
   //   - Anthropic (CP on AWS): anthropic: prefix (vendor endpoint)
   //   - Bedrock Global Anthropic: global.anthropic.
   //   - Bedrock US Anthropic: us.anthropic.
   //   - Bedrock In-Region: bedrock:<region>: (v2.32.0)
-  //   - Bedrock Nova (1P): us.amazon. / global.amazon.
+  //   - Bedrock Amazon (Nova 2.0 Lite, Ergo 1.0 — v2.46.0, 그 전에는 "Bedrock Nova"): global.amazon. / us.amazon.
   const groups: ModelGroup[] = [
     { label: "Anthropic (CP on AWS)", prefix: "anthropic:", models: [] },
     { label: "Bedrock Anthropic (Global)", prefix: "global.anthropic", models: [] },
     { label: "Bedrock Anthropic (US)", prefix: "us.anthropic", models: [] },
     { label: "Bedrock Anthropic (ap-northeast-2)", prefix: "bedrock:ap-northeast-2:anthropic", models: [] },
-    { label: "Bedrock Nova (US)", prefix: "us.amazon", models: [] },
-    { label: "Bedrock Nova (Global)", prefix: "global.amazon", models: [] },
+    { label: "Bedrock Amazon (Global)", prefix: "global.amazon", models: [] },
+    { label: "Bedrock Amazon (US)", prefix: "us.amazon", models: [] },
     { label: "Other", prefix: "", models: [] },
   ];
 

@@ -62,6 +62,10 @@ export const MODEL_COLORS: Record<string, string> = {
   "Bedrock Claude Haiku 5.5 (Global)": "#aa5533",
   "Bedrock Claude Haiku 5.5 (US)": "#cc6600",
   "Bedrock Nova 2.0 Lite (US)": "#84cc16",
+  // Amazon Ergo 1.0 (v2.46.0) — Global CRIS 실선, US CRIS 파선. 노랑 계열 한 패밀리(Global 카키, US 노랑 — 같은 패턴 최근접 ΔE 17.2,
+  // 17.3, Lab 색조 차이 6.2°). 연두 실선은 최근접 19.8까지 나오지만 같은 색조의 파선 짝이 Nova 파선(#84cc16)과 겹친다.
+  "Bedrock Ergo 1.0 (Global)": "#c0c080",
+  "Bedrock Ergo 1.0 (US)": "#f8f000",
   "Anthropic Claude Fable 5.2 (US)": "#47def5",
   "Anthropic Claude Fable 5.1 (US)": "#0369a1",
   "Anthropic Claude Opus 5.5 (US)": "#a4161a",
@@ -127,6 +131,7 @@ const FAMILY_FALLBACK: [string, string][] = [
   ["Sonnet 5", "#4f46e5"],
   ["Haiku 5.5", "#aa5533"],
   ["Nova", "#84cc16"],
+  ["Ergo 1.0", "#c0c080"],
   ["GPT 6.2 Astra", "#ff1fa5"],
   ["GPT 6.2 Sol", "#ff5500"],
   ["GPT 6.1 Sol", "#d9b40f"],

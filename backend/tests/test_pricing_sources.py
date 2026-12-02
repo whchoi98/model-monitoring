@@ -79,7 +79,7 @@ def test_every_real_active_model_id_is_classified(model_id):
     assert price_identity(model_id) == PriceIdentity(*EXPECTED_IDENTITY[model_id])
 
 
-def test_expected_table_is_the_51_active_channels():
+def test_expected_table_is_the_53_active_channels():
     counts: dict[tuple[str, str], int] = {}
     for _, _, provider, channel, _, _ in EXPECTED_IDENTITY.values():
         counts[(provider, tier_of(channel))] = counts.get((provider, tier_of(channel)), 0) + 1
@@ -88,13 +88,14 @@ def test_expected_table_is_the_51_active_channels():
     # v2.43.0: Claude Opus 4.8(Global, US, CP), GPT 5.6 Sol, Terra, Luna(Global, us-east-1), GPT 5.5(us-east-1) 제외
     # v2.44.0: GPT 6.2 Astra, GPT 6.2 Sol(Global, US, us-east-1) 추가
     # v2.45.0: GPT 5.6 Sol, Terra, Luna(Global, us-east-1) 복귀 — US CRIS 채널은 없다
+    # v2.46.0: Amazon Ergo 1.0(Global, US) 추가 — amazon은 Nova 2.0 Lite (US)와 함께 Global 1, US 2
     assert counts == {("anthropic", "global"): 7, ("anthropic", "us"): 7, ("anthropic", "cp"): 7,
-                      ("anthropic", "in_region"): 2, ("amazon", "us"): 1, ("openai", "global"): 10, ("openai", "us"): 7,
-                      ("openai", "in_region"): 10}
-    assert len(EXPECTED_IDENTITY) == 51
+                      ("anthropic", "in_region"): 2, ("amazon", "global"): 1, ("amazon", "us"): 2,
+                      ("openai", "global"): 10, ("openai", "us"): 7, ("openai", "in_region"): 10}
+    assert len(EXPECTED_IDENTITY) == 53
 
 
-def test_registered_catalog_minus_hidden_is_exactly_the_45_channels(monkeypatch):
+def test_registered_catalog_minus_hidden_is_exactly_the_active_channels(monkeypatch):
     """prober 등록 함수를 운영 env로 실제로 돌린다 — 새 모델, 리전을 넣고 매핑을 잊으면 실패."""
     import anthropic
 
@@ -206,14 +207,15 @@ def test_cp_targets_and_static_labels_mirror_prober():
 def test_family_order_matches_frontend_sort_models():
     m = re.search(r"export const FAMILY_ORDER = \[(.*?)\];", SORT_MODELS_TS.read_text(encoding="utf-8"), re.S)
     assert m and ps.FAMILY_ORDER == tuple(re.findall(r'"([^"]+)"', m.group(1)))
-    assert len(ps.FAMILY_ORDER) == 18  # v2.44.0: + GPT 6.2 Astra, GPT 6.2 Sol; v2.45.0: + GPT 5.6 Sol, Terra, Luna back
+    assert len(ps.FAMILY_ORDER) == 19  # v2.44.0: + GPT 6.2 Astra, GPT 6.2 Sol; v2.45.0: + GPT 5.6 Sol, Terra, Luna back; v2.46.0: + Ergo 1.0
+    assert ps.FAMILY_ORDER[7:10] == ("Nova 2.0 Lite", "Ergo 1.0", "GPT 6.2 Astra")  # the Amazon pair, then OpenAI
     assert ps.FAMILY_ORDER[:3] == ("Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.5")  # Fable 5는 v2.42.0 제외
     assert "Claude Fable 5" not in ps.FAMILY_ORDER
     assert not {"Claude Opus 4.7", "Claude Opus 4.6", "Claude Sonnet 4.6", "Claude Haiku 4.5", "GPT 5.4"} & set(ps.FAMILY_ORDER)
     assert not {"Claude Opus 4.8", "GPT 5.5"} & set(ps.FAMILY_ORDER)  # v2.43.0 (GPT 5.6 left then too, back in v2.45.0)
     assert ps.FAMILY_ORDER[-4:] == ("GPT 6 Luna", "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna")  # their v2.42.x seat
     assert ps.FAMILY_ORDER.index("Claude Sonnet 5.5") + 1 == ps.FAMILY_ORDER.index("Claude Sonnet 5")
-    assert ps.FAMILY_ORDER.index("Nova 2.0 Lite") + 1 == ps.FAMILY_ORDER.index("GPT 6.2 Astra")  # v2.44.0: the first GPT
+    assert ps.FAMILY_ORDER.index("Ergo 1.0") + 1 == ps.FAMILY_ORDER.index("GPT 6.2 Astra")  # v2.44.0: the first GPT
     assert ps.FAMILY_ORDER.index("GPT 6.2 Astra") + 1 == ps.FAMILY_ORDER.index("GPT 6.2 Sol")
     assert ps.FAMILY_ORDER.index("GPT 6.2 Sol") + 1 == ps.FAMILY_ORDER.index("GPT 6.1 Sol")
     assert ps.FAMILY_ORDER.index("GPT 6.1 Sol") + 1 == ps.FAMILY_ORDER.index("GPT 6.1 Terra")

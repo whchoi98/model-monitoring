@@ -32,15 +32,15 @@ test("unit prices render the backend table, badges and both disclaimers", async 
   await expect(page.locator("[data-pending-count]")).toHaveText("검토 대기 1건");
 
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }))
-    .toHaveText(["Anthropic Claude", "OpenAI", "Amazon Nova", "참고 사항", "참고 자료"]);
+    .toHaveText(["Anthropic Claude", "OpenAI", "Amazon", "참고 사항", "참고 자료"]);
   await expect(page.getByRole("region", { name: "OpenAI 단가 표" }).getByRole("rowheader"))
     .toHaveText(["GPT 6 Astra", "GPT 5.6 Sol", "GPT 5.5"]);
   await expect(page.getByRole("region", { name: "Anthropic Claude 단가 표" }).getByRole("columnheader"))
     .toHaveText(["모델", "Claude Platform on AWS", ...BEDROCK_COLUMNS]);
   await expect(page.getByRole("region", { name: "OpenAI 단가 표" }).getByRole("columnheader"))
     .toHaveText(["모델", "OpenAI 공식 가격", ...BEDROCK_COLUMNS]);
-  // Amazon Nova's first column is blank: an empty, aria-hidden cell in the header row and in every body row.
-  const nova = page.getByRole("region", { name: "Amazon Nova 단가 표" });
+  // The Amazon table's first column is blank: an empty, aria-hidden cell in the header row and in every body row.
+  const nova = page.getByRole("region", { name: "Amazon 단가 표", exact: true });
   await expect(nova.getByRole("columnheader")).toHaveText(["모델", ...BEDROCK_COLUMNS]);
   const novaRows = await nova.locator("tbody tr").count();
   await expect(nova.locator('thead [data-tier="none"]')).toHaveCount(1);
@@ -52,7 +52,7 @@ test("unit prices render the backend table, badges and both disclaimers", async 
   // The unit is said once above the tables, and each table's caption names it with the unit.
   await expect(page.locator("[data-unit-legend]"))
     .toHaveText("각 단가 셀: 입력 / 출력, 1M 토큰당 USD. 둘째 줄: 프롬프트 캐싱. GPT와 Claude Haiku 5.5 셋째 줄: 긴 컨텍스트");
-  for (const provider of ["Anthropic Claude", "OpenAI", "Amazon Nova"]) {
+  for (const provider of ["Anthropic Claude", "OpenAI", "Amazon"]) {
     await expect(page.getByRole("table", { name: `${provider} 단가 (입력 / 출력, 1M 토큰당 USD)`, exact: true })).toBeVisible();
   }
   // Fixed layout: the three provider tables put every column (Nova's blank one included) at the same x, with four
@@ -119,7 +119,7 @@ test("unit prices render the backend table, badges and both disclaimers", async 
     "단가는 USD, 1M 토큰당, Standard 등급 기준이다",
     "AWS Bedrock - Global CRIS 단가는 같은 모델의 US CRIS, In Region 단가와 다를 수 있다",
     "GPT의 AWS Bedrock - US CRIS와 In Region 단가는 같다. AWS가 두 채널 모두 OpenAI 공식 가격에 10%를 더하고, Global CRIS는 OpenAI 공식 가격과 같다",
-    "캐시 쓰기는 Claude의 5분 캐시, OpenAI 공식 문서의 cache writes, Nova의 캐시 쓰기 단가이고, 1시간 쓰기는 Claude의 1시간 캐시 단가다",
+    "캐시 쓰기는 Claude의 5분 캐시, OpenAI 공식 문서의 cache writes, Nova의 캐시 쓰기, Ergo의 30분 캐시 쓰기 단가이고, 1시간 쓰기는 Claude의 1시간 캐시 단가다",
     "긴 컨텍스트 요금은 GPT에서는 OpenAI가 정한 짧은 컨텍스트 한도를 넘는 요청에, Claude Haiku 5.5에서는 100K 토큰을 넘는 프롬프트에 적용된다",
     "OpenAI 공식 가격은 OpenAI 직접 API 단가이며 비용 계산에 쓰지 않는다",
     "캐시와 긴 컨텍스트 단가는 표시만 하며, 비용 화면은 입력과 출력 단가로 계산한다",
@@ -306,12 +306,12 @@ test("a 390px phone in English shows the new columns, cache and long-context lin
   await page.goto("/pricing");
   await expect(page.getByRole("heading", { name: "Unit Prices", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }))
-    .toHaveText(["Anthropic Claude", "OpenAI", "Amazon Nova", "Notes", "References"]);
+    .toHaveText(["Anthropic Claude", "OpenAI", "Amazon", "Notes", "References"]);
   await expect(page.getByRole("region", { name: "Anthropic Claude price table" }).getByRole("columnheader"))
     .toHaveText(["Model", "Claude Platform on AWS", ...BEDROCK_COLUMNS]);
   await expect(page.getByRole("region", { name: "OpenAI price table" }).getByRole("columnheader"))
     .toHaveText(["Model", "OpenAI official price", ...BEDROCK_COLUMNS]);
-  await expect(page.getByRole("region", { name: "Amazon Nova price table" }).getByRole("columnheader"))
+  await expect(page.getByRole("region", { name: "Amazon price table", exact: true }).getByRole("columnheader"))
     .toHaveText(["Model", ...BEDROCK_COLUMNS]);
   await expect(page.locator("[data-unit-legend]"))
     .toHaveText("Each price cell: input / output, USD per 1M tokens. Second line: prompt caching. Third line on GPT and Claude Haiku 5.5 rows: long context");

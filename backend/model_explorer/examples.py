@@ -7,7 +7,9 @@ run executes the EN code (explorer_runner), so what is shown is what is verified
 Key schemes (backend prober.py, frontend channelOf):
   global.* / us.*            Bedrock inference profile, called from the prober _REGION_MAP region
                              (global.* ap-northeast-2, us.* us-east-1 — a us.* profile from ap-northeast-2 is
-                             "The provided model identifier is invalid", 2026-10-19)
+                             "The provided model identifier is invalid", 2026-10-19). Amazon Ergo 1.0 profiles
+                             (v2.46.0) have their own three examples: Converse, InvokeModel with the OpenAI Chat
+                             Completions body and Responses on the bedrock-runtime OpenAI-compatible endpoint
   bedrock:<region>:<fm id>   Bedrock in-region on-demand, the key's region and the bare FM id
   anthropic:<id>             Claude Platform on AWS (vendor endpoint + anthropic-workspace-id header)
   openai:<region>:<id>       OpenAI on Bedrock Mantle
@@ -85,7 +87,102 @@ def _lines(*lines: str) -> str:
     return "\n".join(lines)
 
 
+# Amazon Ergo 1.0 reasons before it answers and the reasoning tokens count toward the output limit. With the 512 the other
+# examples use, a run can end before any text and the daily verification would see blank output (2026-12-02: 8 of 12
+# probes with 80 to 512 tokens had no text). The same floor as prober.REASONING_FIRST_MIN_OUTPUT_TOKENS.
+_ERGO_MARKER = "amazon.ergo"
+_ERGO_MAX_TOKENS = 4096
+
+
+def _ergo_examples(model_id: str) -> list[dict]:
+    """Amazon Ergo 1.0 (v2.46.0, ADR-041): Converse, InvokeModel (OpenAI Chat Completions body) and Responses."""
+    mid = _native_id(model_id)
+    region = _bedrock_region(model_id)
+    limit_note = ("# Ergo reasons first and the reasoning counts toward the limit — a small limit can end before any text",
+                  "# Ergo는 추론을 먼저 하고 추론 토큰도 한도에 들어간다. 한도가 작으면 본문이 나오기 전에 끝난다")
+    converse = _example(
+        "converse", "Python (boto3)",
+        {
+            "en": "Bedrock unified conversation API — every Bedrock model is called with the same request shape. Amazon Ergo reasons before it answers and the reasoning tokens count toward maxTokens, so the example asks for 4096; the answer text then arrives in one burst. Ergo rejects the temperature field. This monitor's prober uses this API.",
+            "ko": "Bedrock의 통합 대화 API입니다. 모든 Bedrock 모델을 같은 요청 형식으로 호출합니다. Amazon Ergo는 답하기 전에 추론을 먼저 하고 추론 토큰이 maxTokens에 들어가므로 예제는 4096을 요청합니다. 본문은 추론이 끝난 뒤 한꺼번에 도착합니다. Ergo는 temperature 필드를 거부합니다. 이 모니터의 prober도 이 API를 사용합니다.",
+        },
+        _both(lambda L: _lines(
+            "import boto3",
+            "",
+            f'client = boto3.client("bedrock-runtime", region_name="{region}")',
+            "",
+            L(*limit_note),
+            "response = client.converse_stream(",
+            f'    modelId="{mid}",',
+            '    messages=[{"role": "user", "content": [{"text": "Hello!"}]}],',
+            f'    inferenceConfig={{"maxTokens": {_ERGO_MAX_TOKENS}}},',
+            ")",
+            'for event in response["stream"]:',
+            '    if "contentBlockDelta" in event:',
+            '        print(event["contentBlockDelta"]["delta"].get("text", ""), end="")',
+        )),
+    )
+    invoke = _example(
+        "invoke_model", "Python (boto3)",
+        {
+            "en": "Low-level API that passes the model-native payload as-is. Amazon Ergo's native payload is the OpenAI Chat Completions format: send messages and max_tokens, read choices. Changing the model means changing the request body too.",
+            "ko": "모델 네이티브 페이로드를 그대로 전달하는 저수준 API입니다. Amazon Ergo의 네이티브 페이로드는 OpenAI Chat Completions 형식이라 messages와 max_tokens를 보내고 choices를 읽습니다. 모델을 바꾸면 요청 본문도 함께 바꿔야 합니다.",
+        },
+        _both(lambda L: _lines(
+            "import boto3, json",
+            "",
+            f'client = boto3.client("bedrock-runtime", region_name="{region}")',
+            "",
+            L("# Ergo takes the OpenAI Chat Completions body — the reasoning counts toward max_tokens",
+              "# Ergo는 OpenAI Chat Completions 본문을 받는다. 추론 토큰도 max_tokens에 들어간다"),
+            "response = client.invoke_model(",
+            f'    modelId="{mid}",',
+            "    body=json.dumps({",
+            '        "messages": [{"role": "user", "content": "Hello!"}],',
+            f'        "max_tokens": {_ERGO_MAX_TOKENS},',
+            "    }),",
+            ")",
+            'result = json.loads(response["body"].read())',
+            'print(result["choices"][0]["message"]["content"])',
+        )),
+    )
+    responses = _example(
+        "responses", "Python (openai SDK)",
+        {
+            "en": "OpenAI unified Responses API on Bedrock — Amazon Ergo is also served by the bedrock-runtime OpenAI-compatible endpoint of the profile's region (not the bedrock-mantle host). The model id is the same inference profile id and the key is a Bedrock bearer (ABSK-...).",
+            "ko": "Bedrock에서 쓰는 OpenAI 통합 응답 API입니다. Amazon Ergo는 프로파일 리전의 bedrock-runtime OpenAI 호환 엔드포인트로도 호출합니다(bedrock-mantle 호스트 미지원). 모델 id는 같은 추론 프로파일 id이고 키는 Bedrock bearer(ABSK-…)를 사용합니다.",
+        },
+        _both(lambda L: _lines(
+            "from openai import OpenAI",
+            "",
+            L("# Amazon Ergo — bedrock-runtime OpenAI-compatible endpoint + Bedrock bearer key (ABSK-...)",
+              "# Amazon Ergo — bedrock-runtime OpenAI 호환 엔드포인트 + Bedrock bearer 키(ABSK-…)"),
+            "client = OpenAI(",
+            '    api_key="<ABSK-...>",  # Bedrock long-term API key',
+            f'    base_url="https://bedrock-runtime.{region}.amazonaws.com/openai/v1",',
+            ")",
+            "",
+            # Not _responses_tail: that tail belongs to the OpenAI examples (changing it changes their code_sha), and
+            # Ergo needs the limit the other two examples send.
+            L("# The reasoning counts toward max_output_tokens — a small limit ends with no text",
+              "# 추론 토큰도 max_output_tokens에 들어간다. 한도가 작으면 본문 없이 끝난다"),
+            "stream = client.responses.create(",
+            f'    model="{mid}",',
+            '    input="Hello!",',
+            f"    max_output_tokens={_ERGO_MAX_TOKENS},",
+            "    stream=True,",
+            ")",
+            "for event in stream:",
+            '    if event.type == "response.output_text.delta":',
+            '        print(event.delta, end="")',
+        )),
+    )
+    return [converse, invoke, responses]
+
+
 def _bedrock_examples(model_id: str) -> list[dict]:
+    if _ERGO_MARKER in model_id:
+        return _ergo_examples(model_id)
     mid = _native_id(model_id)
     region = _bedrock_region(model_id)
     converse = _example(

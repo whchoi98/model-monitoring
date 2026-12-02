@@ -1,4 +1,4 @@
-/** 비용 단가 화면 정적 렌더 (v2.30.0, v2.31.0) — 응답 순서 그대로의 제공사 섹션(Anthropic Claude, OpenAI, Amazon Nova),
+/** 비용 단가 화면 정적 렌더 (v2.30.0, v2.31.0) — 응답 순서 그대로의 제공사 섹션(Anthropic Claude, OpenAI, Amazon — v2.46.0, 그 전에는 "Amazon Nova"),
  * 제공사별 열 머리글(AWS Bedrock - Global CRIS 등), Nova의 빈 첫 열, 모르는 제공사의 기본 열, 캐시 줄과 GPT 긴 컨텍스트 줄, #ref-n 각주,
  * In Region 여러 줄 셀, 빈 셀 "—", 다운로드 링크, 참고 사항 9개, 모든 참고 자료가 각주로 인용됨, 면책 문구 두 번, 줄바꿈 단위(break-keep, nowrap 토큰),
  * 같은 고정 열 폭. 브라우저 동작은 e2e/pricing.spec.ts가 맡는다.
@@ -49,7 +49,7 @@ const NOTES_KO = [
   "단가는 USD, 1M 토큰당, Standard 등급 기준이다",
   "AWS Bedrock - Global CRIS 단가는 같은 모델의 US CRIS, In Region 단가와 다를 수 있다",
   "GPT의 AWS Bedrock - US CRIS와 In Region 단가는 같다. AWS가 두 채널 모두 OpenAI 공식 가격에 10%를 더하고, Global CRIS는 OpenAI 공식 가격과 같다",
-  "캐시 쓰기는 Claude의 5분 캐시, OpenAI 공식 문서의 cache writes, Nova의 캐시 쓰기 단가이고, 1시간 쓰기는 Claude의 1시간 캐시 단가다",
+  "캐시 쓰기는 Claude의 5분 캐시, OpenAI 공식 문서의 cache writes, Nova의 캐시 쓰기, Ergo의 30분 캐시 쓰기 단가이고, 1시간 쓰기는 Claude의 1시간 캐시 단가다",
   "긴 컨텍스트 요금은 GPT에서는 OpenAI가 정한 짧은 컨텍스트 한도를 넘는 요청에, Claude Haiku 5.5에서는 100K 토큰을 넘는 프롬프트에 적용된다",
   "OpenAI 공식 가격은 OpenAI 직접 API 단가이며 비용 계산에 쓰지 않는다",
   "캐시와 긴 컨텍스트 단가는 표시만 하며, 비용 화면은 입력과 출력 단가로 계산한다",
@@ -60,7 +60,7 @@ const NOTES_EN = [
   "Prices are in USD per 1M tokens, Standard tier",
   "AWS Bedrock - Global CRIS prices can differ from the same model's US CRIS and In Region prices",
   "GPT prices on AWS Bedrock - US CRIS and In Region are the same: AWS adds 10% to the OpenAI official price on both, and Global CRIS equals the OpenAI official price",
-  "Cache write is the Claude 5-minute cache price, OpenAI's cache writes price and the Nova cache write price, and 1h write is the Claude 1-hour cache price",
+  "Cache write is the Claude 5-minute cache price, OpenAI's cache writes price, the Nova cache write price and the Ergo 30-minute cache write price, and 1h write is the Claude 1-hour cache price",
   "Long-context prices apply to GPT requests above OpenAI's short-context limit and to Claude Haiku 5.5 prompts over 100K tokens",
   "The OpenAI official price is OpenAI's direct API price and is not used for cost calculations",
   "Cache and long-context prices are shown for reference, and the cost pages use input and output prices",
@@ -92,10 +92,11 @@ describe("tableScrollCue", () => {
 });
 
 describe("PricingContent", () => {
-  test("제공사 섹션 순서 Anthropic Claude → OpenAI → Amazon Nova, 소수 둘째 자리 셀, 빈 셀", () => {
+  test("제공사 섹션 순서 Anthropic Claude → OpenAI → Amazon, 소수 둘째 자리 셀, 빈 셀", () => {
     const html = render("ko");
     expect(html.indexOf(">Anthropic Claude</h2>")).toBeLessThan(html.indexOf(">OpenAI</h2>"));
-    expect(html.indexOf(">OpenAI</h2>")).toBeLessThan(html.indexOf(">Amazon Nova</h2>"));
+    expect(html.indexOf(">OpenAI</h2>")).toBeLessThan(html.indexOf(">Amazon</h2>"));
+    expect(html).not.toContain(">Amazon Nova</h2>");  // v2.46.0: the section holds Nova 2.0 Lite and Ergo 1.0
     expect(cell(html, "claude-opus-5-5", "us")).toContain("$4.40 / $22.00");
     expect(cell(html, "gpt-6-astra", "openai_list")).toContain("$10.00 / $50.00");
     expect(plain(cell(html, "gpt-6-astra", "openai_list"))).toContain("$10.00 / $50.00[4]");
@@ -128,7 +129,7 @@ describe("PricingContent", () => {
     expect(section(ko, "amazon")).not.toMatch(/data-tier="(cp|openai_list)"/);
   });
 
-  test("Amazon Nova의 첫 열은 머리글과 칸 모두 비어 있다 (글자도 —도 없다)", () => {
+  test("Amazon 표의 첫 열은 머리글과 칸 모두 비어 있다 (글자도 —도 없다)", () => {
     const html = render("ko");
     const nova = section(html, "amazon");
     const rows = count(nova, "data-family=");

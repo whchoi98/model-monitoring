@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 from database import SessionLocal
 from models import ParityResult, ParityRun
-from parity.catalog import FEATURE_IDS, is_applicable, mantle_fm_id, surfaces_for
+from parity.catalog import FEATURE_IDS, is_applicable, is_bedrock_openai_compat, mantle_fm_id, surfaces_for
 from parity.probes import (
     ProbeOutcome,
     probe_chat_completions,
@@ -85,8 +85,15 @@ def _execute(model_id: str, surface: str, feature: str) -> ProbeOutcome:
         )
         return probe_messages(client, mantle_fm_id(model_id), feature)
     # chat_completions / responses
-    region, actual_id = _openai_parts(model_id)
-    client = _parity_openai_client(_openai_base_url(region))
+    if is_bedrock_openai_compat(model_id):
+        # Amazon Ergo 1.0 (v2.46.0) — Bedrock 추론 프로파일을 그 프로파일 리전 bedrock-runtime의 OpenAI 호환 경로로 부른다.
+        # 프로파일 id를 그대로 보내고(Converse와 같다) bearer는 OpenAI CRIS 채널과 같은 OPENAI_API_KEY다.
+        region, actual_id = _bedrock_target(model_id)
+        base_url = f"https://bedrock-runtime.{region}.amazonaws.com/openai/v1"
+    else:
+        region, actual_id = _openai_parts(model_id)
+        base_url = _openai_base_url(region)
+    client = _parity_openai_client(base_url)
     fn = probe_chat_completions if surface == "chat_completions" else probe_responses
     return fn(client, actual_id, feature)
 

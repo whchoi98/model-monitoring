@@ -3,7 +3,7 @@
 The exports are pure functions of the /api/pricing payload: same order, same footnote numbers, disclaimer
 first (and last in Markdown). tests/_pricing_dataset.EXPECTED_PAYLOAD is the input; its correctness against
 the database is pinned by test_pricing_payload.py. Markdown tables are per provider (Anthropic Claude, OpenAI,
-Amazon Nova) with that provider's columns; a cell's second line is prompt caching, the third long context.
+Amazon — titled Amazon Nova until v2.45.0) with that provider's columns; a cell's second line is prompt caching, the third long context.
 v2.31.1: references list only cited sources, the Markdown header links the three official pricing pages
 (pricing_sources.OFFICIAL_LINKS, no footnotes), and the fixed notes gain the GPT US CRIS = In Region note (9 items).
 """
@@ -55,7 +55,7 @@ GOLDEN_MD_KO = """> 이 가격표는 공개 자료를 자동으로 수집해 정
 | GPT 5.6 Luna | — | — | — | 5.5 / 33 us-east-1 (자동 확인 안 됨)[^6]<br>캐시 읽기 0.55<br>긴 컨텍스트 11 / 49.5, 캐시 읽기 1.1 |
 | GPT 5.5 | 2.5 / 15[^4]<br>캐시 읽기 0.25<br>긴 컨텍스트 5 / 22.5, 캐시 읽기 0.5 | — | — | 2.75 / 16.5 us-east-1, us-east-2, us-west-2[^7]<br>캐시 읽기 0.275<br>긴 컨텍스트 5.5 / 24.75, 캐시 읽기 0.55 |
 
-## Amazon Nova
+## Amazon
 
 | 모델 | AWS Bedrock - Global CRIS | AWS Bedrock - US CRIS | AWS Bedrock - In Region |
 |---|---|---|---|
@@ -66,7 +66,7 @@ GOLDEN_MD_KO = """> 이 가격표는 공개 자료를 자동으로 수집해 정
 1. 단가는 USD, 1M 토큰당, Standard 등급 기준이다.
 2. AWS Bedrock - Global CRIS 단가는 같은 모델의 US CRIS, In Region 단가와 다를 수 있다.
 3. GPT의 AWS Bedrock - US CRIS와 In Region 단가는 같다. AWS가 두 채널 모두 OpenAI 공식 가격에 10%를 더하고, Global CRIS는 OpenAI 공식 가격과 같다.
-4. 캐시 쓰기는 Claude의 5분 캐시, OpenAI 공식 문서의 cache writes, Nova의 캐시 쓰기 단가이고, 1시간 쓰기는 Claude의 1시간 캐시 단가다.
+4. 캐시 쓰기는 Claude의 5분 캐시, OpenAI 공식 문서의 cache writes, Nova의 캐시 쓰기, Ergo의 30분 캐시 쓰기 단가이고, 1시간 쓰기는 Claude의 1시간 캐시 단가다.
 5. 긴 컨텍스트 요금은 GPT에서는 OpenAI가 정한 짧은 컨텍스트 한도를 넘는 요청에, Claude Haiku 5.5에서는 100K 토큰을 넘는 프롬프트에 적용된다.
 6. OpenAI 공식 가격은 OpenAI 직접 API 단가이며 비용 계산에 쓰지 않는다.
 7. 캐시와 긴 컨텍스트 단가는 표시만 하며, 비용 화면은 입력과 출력 단가로 계산한다.
@@ -114,7 +114,7 @@ GOLDEN_MD_EN = """> This price list is compiled automatically from public source
 | GPT 5.6 Luna | — | — | — | 5.5 / 33 us-east-1 (not verified automatically)[^6]<br>cache read 0.55<br>long context 11 / 49.5, cache read 1.1 |
 | GPT 5.5 | 2.5 / 15[^4]<br>cache read 0.25<br>long context 5 / 22.5, cache read 0.5 | — | — | 2.75 / 16.5 us-east-1, us-east-2, us-west-2[^7]<br>cache read 0.275<br>long context 5.5 / 24.75, cache read 0.55 |
 
-## Amazon Nova
+## Amazon
 
 | Model | AWS Bedrock - Global CRIS | AWS Bedrock - US CRIS | AWS Bedrock - In Region |
 |---|---|---|---|
@@ -125,7 +125,7 @@ GOLDEN_MD_EN = """> This price list is compiled automatically from public source
 1. Prices are in USD per 1M tokens, Standard tier.
 2. AWS Bedrock - Global CRIS prices can differ from the same model's US CRIS and In Region prices.
 3. GPT prices on AWS Bedrock - US CRIS and In Region are the same: AWS adds 10% to the OpenAI official price on both, and Global CRIS equals the OpenAI official price.
-4. Cache write is the Claude 5-minute cache price, OpenAI's cache writes price and the Nova cache write price, and 1h write is the Claude 1-hour cache price.
+4. Cache write is the Claude 5-minute cache price, OpenAI's cache writes price, the Nova cache write price and the Ergo 30-minute cache write price, and 1h write is the Claude 1-hour cache price.
 5. Long-context prices apply to GPT requests above OpenAI's short-context limit and to Claude Haiku 5.5 prompts over 100K tokens.
 6. The OpenAI official price is OpenAI's direct API price and is not used for cost calculations.
 7. Cache and long-context prices are shown for reference, and the cost pages use input and output prices.
@@ -212,7 +212,7 @@ def test_tier_titles_columns_and_csv_header():
 def test_every_markdown_table_separator_matches_its_header(lang):
     lines = to_markdown(EXPECTED_PAYLOAD, lang).split("\n")
     headers = [i for i, line in enumerate(lines) if line.startswith("| 모델 |") or line.startswith("| Model |")]
-    assert len(headers) == 3  # Anthropic Claude, OpenAI, Amazon Nova — each table stands alone
+    assert len(headers) == 3  # Anthropic Claude, OpenAI, Amazon — each table stands alone
     for i in headers:
         cells = lines[i].strip("|").split(" | ")
         assert lines[i + 1] == "|" + "---|" * len(cells)

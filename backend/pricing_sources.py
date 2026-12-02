@@ -26,9 +26,10 @@ PROVIDER_ORDER: tuple[str, ...] = ("anthropic", "openai", "amazon")  # /pricing 
 # v2.43.0: Claude Opus 4.8, GPT 5.6 Sol, Terra, Luna와 GPT 5.5를 뺐다(2026-11-10, ADR-038).
 # v2.44.0: GPT 6.2 Astra, GPT 6.2 Sol을 GPT 6.1 Sol 앞에 더했다(2026-11-17, ADR-039).
 # v2.45.0: GPT 5.6 Sol, Terra, Luna를 예전 자리(GPT 6 Luna 뒤)에 되살렸다(2026-11-25, ADR-040).
+# v2.46.0: Ergo 1.0을 Nova 2.0 Lite 바로 뒤에 더했다(2026-12-02, ADR-041) — 두 패밀리가 Amazon 묶음이다.
 FAMILY_ORDER: tuple[str, ...] = (
     "Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.5", "Claude Opus 5",
-    "Claude Sonnet 5.5", "Claude Sonnet 5", "Claude Haiku 5.5", "Nova 2.0 Lite", "GPT 6.2 Astra", "GPT 6.2 Sol",
+    "Claude Sonnet 5.5", "Claude Sonnet 5", "Claude Haiku 5.5", "Nova 2.0 Lite", "Ergo 1.0", "GPT 6.2 Astra", "GPT 6.2 Sol",
     "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol", "GPT 6 Luna",
     "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna",
 )
@@ -36,12 +37,12 @@ FAMILY_ORDER: tuple[str, ...] = (
 
 @dataclass(frozen=True)
 class PriceIdentity:
-    family_key: str   # claude-opus-5 | claude-haiku-5-5 | nova-2-lite | gpt-6-astra | gpt-6.1-sol | gpt-5.6-sol ...
+    family_key: str   # claude-opus-5 | claude-haiku-5-5 | nova-2-lite | ergo-1.0 | gpt-6-astra | gpt-6.1-sol | gpt-5.6-sol ...
     family: str       # FAMILY_ORDER 문자열
     provider: str     # anthropic | amazon | openai
     channel: str      # cp | openai_list | global | us | inregion:<aws-region>
     source_kind: str  # offer | pricelist | anthropic_doc | openai_doc
-    source_ref: str   # offer: FM id / pricelist: NOVA_USAGETYPES 키 / anthropic_doc, openai_doc: 문서 모델명
+    source_ref: str   # offer: FM id / pricelist: PRICELIST_USAGETYPES 키 / anthropic_doc, openai_doc: 문서 모델명
 
 
 # Bedrock Claude offer FM id → (family_key, family). global./us. 접두를 뗀 값과 정확 일치.
@@ -70,7 +71,34 @@ NOVA_USAGETYPES: dict[str, tuple[str, str]] = {
 NOVA_CACHE_USAGETYPES: dict[str, tuple[str, str]] = {
     "nova-2-lite": ("USE1-Nova2.0Lite-cache-read-input-token-count", "USE1-Nova2.0Lite-cache-write-input-token-count"),
 }
-_PRICELIST_MODEL_IDS = {"us.amazon.nova-2-lite-v1:0": ("nova-2-lite", "Nova 2.0 Lite", "us")}
+# Amazon Ergo 1.0 (v2.46.0, ADR-041) — agreement offer가 없어("Agreement not supported for this model", 2026-12-02) Nova처럼
+# Price List에서 읽는다. Nova와 달리 채널마다 usagetype이 달라 키가 "<family_key>:<채널>"이다.
+#   Global: 호출 리전 서울의 APN2-…-global-standard (USE1에도 같은 값이 있다 — 모니터가 global 프로파일을 부르는 리전의 것을 쓴다)
+#   US:     us-east-1의 USE1-…-standard
+# usagetype 이름의 "mantle"은 서빙 엔진 표기다(bedrock-runtime Converse 호출도 이 usagetype으로 과금된다, 모델 카드 값과 일치).
+# flex, batch usagetype은 쓰지 않는다(Standard만).
+ERGO_USAGETYPES: dict[str, tuple[str, str]] = {
+    "ergo-1.0:global": ("APN2-amazon.ergo-1.0-mantle-input-tokens-global-standard",
+                        "APN2-amazon.ergo-1.0-mantle-output-tokens-global-standard"),
+    "ergo-1.0:us": ("USE1-amazon.ergo-1.0-mantle-input-tokens-standard",
+                    "USE1-amazon.ergo-1.0-mantle-output-tokens-standard"),
+}
+# Ergo 프롬프트 캐싱 usagetype (read, 30분 write) — Price List에 있는 캐시 쓰기는 30분 하나다. 표시 전용.
+ERGO_CACHE_USAGETYPES: dict[str, tuple[str, str]] = {
+    "ergo-1.0:global": ("APN2-amazon.ergo-1.0-mantle-cache-read-tokens-global-standard",
+                        "APN2-amazon.ergo-1.0-mantle-cache-write-tokens-30m-global-standard"),
+    "ergo-1.0:us": ("USE1-amazon.ergo-1.0-mantle-cache-read-tokens-standard",
+                    "USE1-amazon.ergo-1.0-mantle-cache-write-tokens-30m-standard"),
+}
+# Price List에서 읽는 모든 채널 — 키는 PriceIdentity.source_ref (동기화가 키마다 한 번 조회한다)
+PRICELIST_USAGETYPES: dict[str, tuple[str, str]] = {**NOVA_USAGETYPES, **ERGO_USAGETYPES}
+PRICELIST_CACHE_USAGETYPES: dict[str, tuple[str, str]] = {**NOVA_CACHE_USAGETYPES, **ERGO_CACHE_USAGETYPES}
+# model_id → (family_key, family, 채널, PRICELIST_USAGETYPES 키) — 정확 일치
+_PRICELIST_MODEL_IDS: dict[str, tuple[str, str, str, str]] = {
+    "us.amazon.nova-2-lite-v1:0": ("nova-2-lite", "Nova 2.0 Lite", "us", "nova-2-lite"),
+    "global.amazon.ergo-1.0": ("ergo-1.0", "Ergo 1.0", "global", "ergo-1.0:global"),
+    "us.amazon.ergo-1.0": ("ergo-1.0", "Ergo 1.0", "us", "ergo-1.0:us"),
+}
 # OpenAI offer FM id(= Mantle in-region id) → (family_key, family)
 _OPENAI_FM: dict[str, tuple[str, str]] = {
     "openai.gpt-6.2-astra": ("gpt-6.2-astra", "GPT 6.2 Astra"), "openai.gpt-6.2-sol": ("gpt-6.2-sol", "GPT 6.2 Sol"),  # v2.44.0
@@ -159,8 +187,8 @@ def price_identity(model_id: str) -> PriceIdentity | None:
             return None  # 모르는 리전, Claude가 아닌 FM(Nova 등), 프로파일 id(global./us.)
         return PriceIdentity(*_BEDROCK_CLAUDE_FM[fm], "anthropic", f"inregion:{region}", "offer", fm)
     if model_id in _PRICELIST_MODEL_IDS:
-        fk, fam, channel = _PRICELIST_MODEL_IDS[model_id]
-        return PriceIdentity(fk, fam, "amazon", channel, "pricelist", fk)
+        fk, fam, channel, source_ref = _PRICELIST_MODEL_IDS[model_id]
+        return PriceIdentity(fk, fam, "amazon", channel, "pricelist", source_ref)
     prefix, _, fm = model_id.partition(".")
     if prefix in ("global", "us") and fm in _BEDROCK_CLAUDE_FM:
         return PriceIdentity(*_BEDROCK_CLAUDE_FM[fm], "anthropic", prefix, "offer", fm)

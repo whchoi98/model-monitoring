@@ -142,8 +142,14 @@ AVAILABLE_MODELS: dict[str, str] = {
     # Opus 4.5, Sonnet 4.5는 사용자 요청으로 모니터링 대상에서 제외 (2026-05-20).
     # Opus 4.7, Opus 4.6, Sonnet 4.6, Haiku 4.5도 사용자 결정(2026-10-27)으로 제외 (v2.39.0, ADR-034) — Global, US와
     # Claude Platform on AWS 채널(_ANTHROPIC_TARGETS)을 함께 뺐다. 저장 행은 남기고 visibility.py가 조회에서 숨긴다.
-    # Bedrock - Amazon Nova (1P). 사용자 요청으로 Nova 2.0 Lite (US)만 유지.
+    # Bedrock - Amazon (1P). 사용자 요청으로 Nova는 Nova 2.0 Lite (US)만 유지.
     "us.amazon.nova-2-lite-v1:0": "Bedrock Nova 2.0 Lite (US)",
+    # Amazon Ergo 1.0 (v2.46.0, 2026-12-02 사용자 요청·실측, ADR-041): FM amazon.ergo-1.0은 INFERENCE_PROFILE 전용이다.
+    # global.(Seoul 호출)과 us.(us-east-1 호출) 모두 converse_stream 200, 평문 id는 거부, bedrock-mantle 호스트는 404.
+    # temperature 400("doesn't support the temperature field") — _REASONING_MODEL_PATTERNS의 "amazon.ergo".
+    # 본문 전에 항상 추론한다 — 출력 한도 하한과 TPS 규칙은 아래 _REASONING_FIRST_MODEL_PATTERNS.
+    "global.amazon.ergo-1.0": "Bedrock Ergo 1.0 (Global)",
+    "us.amazon.ergo-1.0": "Bedrock Ergo 1.0 (US)",
 }
 
 # Claude Platform on AWS (CP on AWS) - Path 3 External 채널.
@@ -314,12 +320,49 @@ def _anthropic_actual_id(model_id: str) -> str:
 # (Opus 5.5 temperature 400은 2026-09-23 converse_stream 실측).
 # "sonnet-5"는 sonnet-5-5(Sonnet 5.5)도, in-region 키 bedrock:ap-northeast-2:anthropic.claude-{opus,sonnet}-5도 포함한다(모두 2026-09-30 temperature 400 실측) — 판정은 키 전체 문자열로 한다.
 # "haiku-5"는 haiku-5-5(Haiku 5.5, 2026-10-07 temperature 400 실측) — haiku-4-5는 해당하지 않는다(v2.33.0).
-_REASONING_MODEL_PATTERNS = ("opus-4-7", "opus-4-8", "opus-5", "fable-5", "sonnet-5", "haiku-5")
+# "amazon.ergo"는 Amazon Ergo 1.0(global./us.amazon.ergo-1.0, 2026-12-02 temperature 400 실측, v2.46.0) — amazon.nova는 해당하지 않는다.
+_REASONING_MODEL_PATTERNS = ("opus-4-7", "opus-4-8", "opus-5", "fable-5", "sonnet-5", "haiku-5", "amazon.ergo")
 
 
 def _is_reasoning_model(model_id: str) -> bool:
     """temperature 파라미터를 거부하는 reasoning model 여부."""
     return any(p in model_id for p in _REASONING_MODEL_PATTERNS)
+
+
+# 본문 전에 항상 추론하는 모델 (v2.46.0, ADR-041) — Amazon Ergo 1.0뿐이다(2026-12-02 실측).
+# Converse 스트림은 가려진 추론 델타(reasoningContent.redactedContent) 하나를 낸 뒤 본문 전체를 4~390ms 안에 한꺼번에 보낸다.
+# 추론 토큰이 maxTokens를 쓰고 Converse usage는 추론 몫을 따로 알려 주지 않으며, Converse에서는 추론을 끄거나 줄일 수 없다
+# (additionalModelRequestFields의 추론 설정은 무시된다). 그래서 두 규칙을 이 모델에만 쓴다 (사용자 결정 2026-12-02 "Ergo만 한도 4096"):
+#   1. 출력 한도 하한 REASONING_FIRST_MIN_OUTPUT_TOKENS — 프리셋 한도(80~512)로는 12회 중 8회가 본문 없이 끝났다.
+#      4096이면 reasoning 프리셋을 뺀 다섯 카테고리가 본문을 낸다(reasoning은 4096을 모두 추론에 써 본문 없이 max_tokens로 끝난다).
+#   2. TPS = 출력 토큰 ÷ 전체 응답 시간 — 첫 토큰 뒤 시간으로 나누면 한꺼번에 오는 본문 때문에 671~21,915 tok/s가 나온다.
+#      출력 토큰에는 추론 토큰이 들어 있으므로 본문이 없는 성공 행도 TPS가 있다.
+# wall-clock 상한(_wall_clock_limit)은 요청받은 max_tokens로 계산한 값 그대로다 — 하한으로 계산하면 자동 사이클의 90초가 205초가 된다.
+_REASONING_FIRST_MODEL_PATTERNS = ("amazon.ergo",)
+REASONING_FIRST_MIN_OUTPUT_TOKENS = 4096
+
+
+def _is_reasoning_first_model(model_id: str) -> bool:
+    """본문 전에 항상 추론하는 모델(Amazon Ergo) 여부 — 출력 한도 하한과 TPS 규칙이 다르다."""
+    return any(p in model_id for p in _REASONING_FIRST_MODEL_PATTERNS)
+
+
+def _output_budget(model_id: str, max_tokens: int) -> int:
+    """요청에 실어 보낼 출력 한도 — 추론 우선 모델은 REASONING_FIRST_MIN_OUTPUT_TOKENS 이상, 나머지는 받은 값 그대로."""
+    if _is_reasoning_first_model(model_id):
+        return max(max_tokens, REASONING_FIRST_MIN_OUTPUT_TOKENS)
+    return max_tokens
+
+
+def _tps(model_id: str, output_tokens: int, start_time: float, first_token_time: float | None,
+         end_time: float) -> float | None:
+    """출력 처리량(tok/s) — 첫 토큰 이후 시간 기준, 추론 우선 모델은 전체 응답 시간 기준. 계산할 수 없으면 None."""
+    if output_tokens <= 0:
+        return None
+    since = start_time if _is_reasoning_first_model(model_id) else first_token_time
+    if since is None or end_time <= since:
+        return None
+    return output_tokens / (end_time - since)
 
 
 # =====================================================================
@@ -803,7 +846,8 @@ def _probe_single_model(
                     # OpenAI Responses 엔드포인트는 server-side latency 미제공 - None 유지.
                 else:
                     # Bedrock 경로 - 기존 동작.
-                    inference_config: dict = {"maxTokens": max_tokens}
+                    # 추론 우선 모델(Amazon Ergo)은 한도 하한을 보낸다 — wall_limit은 받은 max_tokens 기준 그대로 (v2.46.0).
+                    inference_config: dict = {"maxTokens": _output_budget(model_id, max_tokens)}
                     if not _is_reasoning_model(model_id):
                         inference_config["temperature"] = temperature
 
@@ -903,12 +947,8 @@ def _probe_single_model(
         end_time = time.monotonic()
         total_latency_ms = (end_time - start_time) * 1000.0
 
-        # Calculate TPS
-        tps: float | None = None
-        if first_token_time is not None and end_time > first_token_time and output_tokens > 0:
-            generation_seconds = end_time - first_token_time
-            if generation_seconds > 0:
-                tps = output_tokens / generation_seconds
+        # Calculate TPS — 첫 토큰 이후 시간 기준, 추론 우선 모델(Amazon Ergo)만 전체 응답 시간 기준 (v2.46.0)
+        tps = _tps(model_id, output_tokens, start_time, first_token_time, end_time)
 
         ttft_ms_final: float | None = None
         if first_token_time is not None:
@@ -1249,7 +1289,7 @@ def _compare_single_model(
                 else:
                     region, bedrock_model_id = _bedrock_target(model_id)  # in-region 키 → (리전, FM id), v2.32.0
                     client = _get_bedrock_client(region)
-                    cfg: dict = {"maxTokens": max_tokens}
+                    cfg: dict = {"maxTokens": _output_budget(model_id, max_tokens)}  # 추론 우선 모델은 하한 (v2.46.0)
                     if not _is_reasoning_model(model_id):
                         cfg["temperature"] = temperature
                     response = client.converse_stream(
@@ -1289,11 +1329,7 @@ def _compare_single_model(
         end_time = time.monotonic()
         total_latency_ms = (end_time - start_time) * 1000.0
         ttft_ms = (first_token_time - start_time) * 1000.0 if first_token_time else None
-        tps: float | None = None
-        if first_token_time is not None and output_tokens > 0:
-            gen_seconds = end_time - first_token_time
-            if gen_seconds > 0:
-                tps = output_tokens / gen_seconds
+        tps = _tps(model_id, output_tokens, start_time, first_token_time, end_time)  # 프로브와 같은 규칙
 
         emit("result", {
             "status": "success",
