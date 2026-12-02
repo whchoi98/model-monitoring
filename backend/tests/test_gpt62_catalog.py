@@ -188,7 +188,8 @@ def test_bench_appends_gpt62_astra_then_sol_in_both_lanes(monkeypatch):
 
 def test_family_order_puts_gpt62_in_front_of_gpt61():
     at = FAMILY_ORDER.index("GPT 6.2 Astra")
-    assert FAMILY_ORDER[at - 1:at + 3] == ("Nova 2.0 Lite", "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol")
+    # "Ergo 1.0" sits right in front since v2.46.0 (after "Nova 2.0 Lite", the v2.44.0 neighbour)
+    assert FAMILY_ORDER[at - 2:at + 3] == ("Nova 2.0 Lite", "Ergo 1.0", "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol")
 
 
 @pytest.mark.parametrize("family", list(MODELS))

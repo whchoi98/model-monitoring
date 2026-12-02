@@ -7,7 +7,7 @@ removed); the web screen shows 2 to 6 decimals (formatUnitPrice).
 - CSV: one row per cell (tier element) in TIER_KEYS order, the seven extra prices as their own columns (empty
   when the cell has no such price).
 - Markdown: one table per provider with that provider's columns (PROVIDER_COLUMNS; each table stands alone, so
-  Amazon Nova has no blank first column). A cell is up to three lines joined by <br>: the input / output pair
+  Amazon has no blank first column). A cell is up to three lines joined by <br>: the input / output pair
   with its footnotes, the prompt-caching prices, the long-context prices. The header links the official pricing
   pages (pricing_sources.OFFICIAL_LINKS, no footnotes, v2.31.1); CSV and JSON carry no such links.
 """
@@ -25,7 +25,8 @@ EXPORT_FORMATS = ("csv", "md", "json")
 BOM = chr(0xFEFF)  # UTF-8 BOM so Excel opens the Korean CSV correctly
 LANGS = ("ko", "en")
 
-PROVIDER_TITLES = {"anthropic": "Anthropic Claude", "openai": "OpenAI", "amazon": "Amazon Nova"}
+# "Amazon" groups Nova 2.0 Lite and Ergo 1.0 (v2.46.0, user decision 2026-12-02 — "Amazon Nova" until v2.45.0)
+PROVIDER_TITLES = {"anthropic": "Anthropic Claude", "openai": "OpenAI", "amazon": "Amazon"}
 TIER_KEYS = ("cp", "openai_list", "global", "us", "in_region")
 PROVIDER_COLUMNS: dict[str, tuple[str, ...]] = {
     "anthropic": ("cp", "global", "us", "in_region"),
@@ -81,7 +82,7 @@ _TEXT = {
             "AWS Bedrock - Global CRIS 단가는 같은 모델의 US CRIS, In Region 단가와 다를 수 있다.",
             "GPT의 AWS Bedrock - US CRIS와 In Region 단가는 같다. AWS가 두 채널 모두 OpenAI 공식 가격에 10%를 더하고, "
             "Global CRIS는 OpenAI 공식 가격과 같다.",
-            "캐시 쓰기는 Claude의 5분 캐시, OpenAI 공식 문서의 cache writes, Nova의 캐시 쓰기 단가이고, "
+            "캐시 쓰기는 Claude의 5분 캐시, OpenAI 공식 문서의 cache writes, Nova의 캐시 쓰기, Ergo의 30분 캐시 쓰기 단가이고, "
             "1시간 쓰기는 Claude의 1시간 캐시 단가다.",
             "긴 컨텍스트 요금은 GPT에서는 OpenAI가 정한 짧은 컨텍스트 한도를 넘는 요청에, "
             "Claude Haiku 5.5에서는 100K 토큰을 넘는 프롬프트에 적용된다.",
@@ -117,8 +118,8 @@ _TEXT = {
             "AWS Bedrock - Global CRIS prices can differ from the same model's US CRIS and In Region prices.",
             "GPT prices on AWS Bedrock - US CRIS and In Region are the same: AWS adds 10% to the OpenAI official price "
             "on both, and Global CRIS equals the OpenAI official price.",
-            "Cache write is the Claude 5-minute cache price, OpenAI's cache writes price and the Nova cache write "
-            "price, and 1h write is the Claude 1-hour cache price.",
+            "Cache write is the Claude 5-minute cache price, OpenAI's cache writes price, the Nova cache write price "
+            "and the Ergo 30-minute cache write price, and 1h write is the Claude 1-hour cache price.",
             "Long-context prices apply to GPT requests above OpenAI's short-context limit and to Claude Haiku 5.5 "
             "prompts over 100K tokens.",
             "The OpenAI official price is OpenAI's direct API price and is not used for cost calculations.",

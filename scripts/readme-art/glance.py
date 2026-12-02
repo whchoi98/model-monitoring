@@ -2,7 +2,7 @@
 """README 인포그래픽 "Amazon Bedrock LLM Monitor 한눈에 보기" SVG 4종을 만든다 (16:9, KO와 EN × dark와 light).
 
 사용: AWS_ICON_BUNDLE=<aws-diagram 스킬>/assets/icons.json python3 glance.py <out_dir>
-채널 행렬(CLAUDE, NOVA, GPT)과 T의 수치를 고친 뒤 build.sh로 다시 만든다. s1의 assert가 합계 51과 열 합계를 확인한다.
+채널 행렬(CLAUDE, AMAZON, GPT)과 T의 수치를 고친 뒤 build.sh로 다시 만든다. s1의 assert가 합계 53과 열 합계를 확인한다.
 """
 import html
 import re
@@ -22,14 +22,15 @@ CLAUDE = [
     ("Claude Sonnet 5", (1, 1, 1, "seoul")),
     ("Claude Haiku 5.5", (1, 1, 1, 0)),
 ]
-NOVA = [("Nova 2.0 Lite", (0, 0, 1, 0))]
+# Amazon 묶음(v2.46.0): Nova 2.0 Lite는 US CRIS만, Ergo 1.0은 Global CRIS와 US CRIS
+AMAZON = [("Nova 2.0 Lite", (0, 0, 1, 0)), ("Ergo 1.0", (0, 1, 1, 0))]
 GPT = [(name, (0, 1, 1, "use1")) for name in (
     "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol", "GPT 6 Luna")]
 # GPT 5.6 세대(v2.45.0 복귀)는 Global CRIS와 Mantle us-east-1 두 채널이다 — US CRIS 채널이 없다
 GPT += [(name, (0, 1, 0, "use1")) for name in ("GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna")]
-GROUPS = [("Anthropic Claude", "orange", CLAUDE), ("Amazon Nova", "orange", NOVA), ("OpenAI GPT", "blue", GPT)]
-VERSION = "v2.45"
-AS_OF = "2026-11-25"
+GROUPS = [("Anthropic Claude", "orange", CLAUDE), ("Amazon", "orange", AMAZON), ("OpenAI GPT", "blue", GPT)]
+VERSION = "v2.46"
+AS_OF = "2026-12-02"
 
 T = {
     "ko": dict(
@@ -37,15 +38,15 @@ T = {
         sub_en="Production at a Glance",
         sub_ko=f"운영 구성 요약, {VERSION}",
         kpi=[
-            ("51", "모니터링 채널", "Bedrock 17, GPT 27, CP 7"),
-            ("18", "모델 패밀리", "Claude 7, GPT 10, Nova 1"),
-            ("5분", "프로브 주기", "사이클마다 51채널 호출"),
+            ("53", "모니터링 채널", "Bedrock 19, GPT 27, CP 7"),
+            ("19", "모델 패밀리", "Claude 7, GPT 10, Amazon 2"),
+            ("5분", "프로브 주기", "사이클마다 53채널 호출"),
             ("7", "예약 태스크", "EventBridge Scheduler, Fargate"),
             ("11", "모니터링 화면", "한국어, 영어 지원"),
             ("8", "CDK 스택", "서울 리전 배포"),
         ],
-        s1=("모델 패밀리별 채널", "패밀리 18개, 호출 경로 4종, 채널 51개"),
-        legend=["Amazon Bedrock (Claude, Nova) 17", "OpenAI GPT on Bedrock 27", "Claude Platform on AWS 7"],
+        s1=("모델 패밀리별 채널", "패밀리 19개, 호출 경로 4종, 채널 53개"),
+        legend=["Amazon Bedrock (Claude, Nova, Ergo) 19", "OpenAI GPT on Bedrock 27", "Claude Platform on AWS 7"],
         cols=[("Claude Platform", "on AWS"), ("Bedrock", "Global CRIS"), ("Bedrock", "US CRIS"),
               ("Bedrock", "In-Region")],
         total="합계",
@@ -54,13 +55,13 @@ T = {
         s1_note="In-Region: Claude는 서울 온디맨드, GPT는 Bedrock Mantle us-east-1",
         s2=("수집 주기", "EventBridge Scheduler가 실행하는 Fargate 태스크 7개"),
         tasks=[
-            ("5분", "orange", "AutoProber", "51채널에 워크로드 1종 스트리밍 호출", "사이클당 51행"),
+            ("5분", "orange", "AutoProber", "53채널에 워크로드 1종 스트리밍 호출", "사이클당 53행"),
             ("5분", "orange", "Insights", "Claude Haiku 5.5의 최근 6시간 요약", "한국어, 영어 요약"),
             ("15분", "yellow", "GptBench", "GPT 23채널, 채널당 10회 TTFB와 TTFT 측정", "사이클당 230행"),
-            ("12시간", "blue", "ParityRun", "모델별 API surface 6개, 피처 20개 실행 증거 수집", "51개 모델"),
-            ("12시간", "blue", "PricingSync", "공식 출처 4곳의 단가 동기화, 50% 초과 변경은 승인 대기", "61개 단가 채널"),
+            ("12시간", "blue", "ParityRun", "모델별 API surface 6개, 피처 20개 실행 증거 수집", "53개 모델"),
+            ("12시간", "blue", "PricingSync", "공식 출처 4곳의 단가 동기화, 50% 초과 변경은 승인 대기", "63개 단가 채널"),
             ("매일 17:30 UTC", "purple", "FeaturesVerify", "Claude API 피처 39행, surface 5개, 대표 모델 7개 검증", "1,365셀"),
-            ("매일 18:00 UTC", "purple", "ExplorerVerify", "모델 탐색 코드 예제 실행 검증", "예제 83건"),
+            ("매일 18:00 UTC", "purple", "ExplorerVerify", "모델 탐색 코드 예제 실행 검증", "예제 89건"),
         ],
         s3=("워크로드와 지표", "6종 순환, 같은 종류는 30분마다 반복"),
         workloads=[("짧은 대화", "chat-short"), ("추론", "reasoning"), ("코드 생성", "code-gen"),
@@ -84,15 +85,15 @@ T = {
         sub_en="Production configuration",
         sub_ko=f"{VERSION}, deployed in ap-northeast-2 (Seoul)",
         kpi=[
-            ("51", "Monitored channels", "Bedrock 17, GPT 27, CP 7"),
-            ("18", "Model families", "Claude 7, GPT 10, Nova 1"),
-            ("5 min", "Probe cycle", "All 51 channels"),
+            ("53", "Monitored channels", "Bedrock 19, GPT 27, CP 7"),
+            ("19", "Model families", "Claude 7, GPT 10, Amazon 2"),
+            ("5 min", "Probe cycle", "All 53 channels"),
             ("7", "Scheduled tasks", "EventBridge Scheduler, Fargate"),
             ("11", "Monitoring pages", "Korean and English UI"),
             ("8", "CDK stacks", "Deployed in Seoul"),
         ],
-        s1=("Channels by model family", "18 families, 4 call paths, 51 channels"),
-        legend=["Amazon Bedrock (Claude, Nova) 17", "OpenAI GPT on Bedrock 27", "Claude Platform on AWS 7"],
+        s1=("Channels by model family", "19 families, 4 call paths, 53 channels"),
+        legend=["Amazon Bedrock (Claude, Nova, Ergo) 19", "OpenAI GPT on Bedrock 27", "Claude Platform on AWS 7"],
         cols=[("Claude Platform", "on AWS"), ("Bedrock", "Global CRIS"), ("Bedrock", "US CRIS"),
               ("Bedrock", "In-Region")],
         total="Total",
@@ -102,15 +103,15 @@ T = {
         s2=("Collection cadence", "7 Fargate tasks run by EventBridge Scheduler"),
         tasks=[
             ("5 min", "orange", "AutoProber", "One streaming call per channel with one workload category",
-             "51 rows per cycle"),
+             "53 rows per cycle"),
             ("5 min", "orange", "Insights", "Claude Haiku 5.5 summary of the last 6 hours", "Korean, English"),
             ("15 min", "yellow", "GptBench", "TTFB and TTFT on 23 GPT channels, 10 runs each", "230 rows per cycle"),
-            ("12 h", "blue", "ParityRun", "Execution evidence per model: 6 API surfaces, 20 features", "51 models"),
+            ("12 h", "blue", "ParityRun", "Execution evidence per model: 6 API surfaces, 20 features", "53 models"),
             ("12 h", "blue", "PricingSync", "Unit prices from 4 official sources, changes above 50% wait for approval",
-             "61 price channels"),
+             "63 price channels"),
             ("Daily 17:30 UTC", "purple", "FeaturesVerify", "39 Claude API feature rows on 5 surfaces for 7 models",
              "1,365 cells"),
-            ("Daily 18:00 UTC", "purple", "ExplorerVerify", "Runs every Model Explorer code example", "83 examples"),
+            ("Daily 18:00 UTC", "purple", "ExplorerVerify", "Runs every Model Explorer code example", "89 examples"),
         ],
         s3=("Workloads and metrics", "6 categories in rotation, each repeats every 30 min"),
         workloads=[("Short chat", "chat-short"), ("Reasoning", "reasoning"), ("Code generation", "code-gen"),
@@ -152,8 +153,8 @@ def s1(d, x, y, w, h, L):
 
     # 제공 경로별 비중 막대
     by, bh, sx = cy + 4, 34, ix
-    for color, n, tc in (("orange", 17, "onwarm"), ("blue", 27, "badgetext"), ("purple", 7, "badgetext")):
-        sw_ = iw * n / 51
+    for color, n, tc in (("orange", 19, "onwarm"), ("blue", 27, "badgetext"), ("purple", 7, "badgetext")):
+        sw_ = iw * n / 53
         d.rect(sx, by, sw_ - 3, bh, rx=6, fill=color + "F")
         d.text(sx + (sw_ - 3) / 2, by + 23.5, str(n), 17, 700, tc, "middle")
         sx += sw_
@@ -174,7 +175,7 @@ def s1(d, x, y, w, h, L):
         d.text(cx, my + 32, l2, 12.5, 400, "muted", "middle", box=box)
     d.text(tot_x, my + 24, L["total"], 12.5, 700, "muted", "middle", box=box)
 
-    ry, rh, gh = my + 44, 25, 24  # 패밀리 18행(v2.45.0) — 15행일 때는 행 높이 30이었다(18 × 25 = 15 × 30)
+    ry, rh, gh = my + 44, 24, 24  # 패밀리 19행(v2.46.0, 19 × 24 = 456) — 18행일 때는 행 높이 25(450), 15행일 때는 30이었다
     col_tot = [0, 0, 0, 0]
     for gname, gcolor, rows in GROUPS:
         gsum = sum(sum(1 for c in cells if c) for _, cells in rows)
@@ -209,7 +210,7 @@ def s1(d, x, y, w, h, L):
         d.text(cx, ry + 22.5, str(n), 15, 700, "text", "middle", box=box)
     d.text(tot_x, ry + 23.5, str(sum(col_tot)), 18, 700, "orange", "middle", box=box)
     d.text(ix, ry + 34 + 22, L["s1_note"], 12.5, 400, "muted", box=box)
-    assert sum(col_tot) == 51 and col_tot == [7, 17, 15, 12], col_tot
+    assert sum(col_tot) == 53 and col_tot == [7, 18, 16, 12], col_tot
 
 
 def s2(d, x, y, w, h, L):

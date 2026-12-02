@@ -1393,6 +1393,88 @@ curl -s "https://$CF_DOMAIN/api/explorer/latest" | jq '{models: (.models | lengt
   릴리스라 v2.44.2 tag의 `cdk/`로 되돌린다(`rollback.md` A-2의 규칙). 되돌리면 GPT 5.6 6채널이 등록되지 않고 v2.44.2의 기본 숨김 패턴 `GPT 5.6`이
   저장 행을 다시 가린다.
 
+### 5-18. v2.46.0 배포 경로와 확인 (Amazon Ergo 1.0, Amazon 묶음)
+
+**배포 경로**: 새 env, IAM 변경, CDK 변경, DB 스키마 변경이 없는 릴리스다. backend와 스케줄 태스크 역할이 이미 `foundation-model/*`,
+`inference-profile/*`, `bedrock:OptimizePrompt`, `pricing:GetProducts`를 허용하고, Ergo 프로파일 id는 코드에 있어 모델 id env가 없다.
+배포는 평소처럼 **digest 고정 CDK로 `BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`**를 한다(§3 경고, `-c backendImage`,
+`-c frontendImage`). 활성 채널이 51에서 53이 된다. `global.amazon.ergo-1.0`(라벨 `Bedrock Ergo 1.0 (Global)`, ap-northeast-2에서 호출)과
+`us.amazon.ergo-1.0`(`Bedrock Ergo 1.0 (US)`, us-east-1에서 호출)이 늘고, Nova 2.0 Lite와 Ergo 1.0이 Amazon 묶음으로 나온다.
+`/gpt-on-aws`와 `/claude-features`에는 Ergo를 넣지 않았다. 사용자 요청과 결정(2026-12-02), 자세히는 ADR-041.
+
+```bash
+REGION=ap-northeast-2
+CF_DOMAIN=d36s7ml54xwemr.cloudfront.net
+# 1. 카탈로그: /status 53, /api/models 53, Ergo id 2개
+curl -s "https://$CF_DOMAIN/api/auto-probe/status" | jq '{expected_model_count}'
+curl -s "https://$CF_DOMAIN/api/models" | jq '[length, ([.[] | select(.id | test("amazon\\.ergo")) | .name] | sort)]'
+# 기댓값: expected_model_count 53, [53, ["Bedrock Ergo 1.0 (Global)", "Bedrock Ergo 1.0 (US)"]]
+
+# 2. 첫 새 AutoProber 회차(5분) 뒤: 53행, Bedrock 19행, Ergo 2채널 success
+curl -s "https://$CF_DOMAIN/api/auto-probe/latest" | jq '{n: length,
+  groups: (group_by(.model_id | split(":")[0] | if . == "anthropic" or . == "openai" then . else "bedrock" end)
+           | map({(.[0].model_id | split(":")[0] | if . == "anthropic" or . == "openai" then . else "bedrock" end): length}) | add)}'
+# 기댓값: n 53, groups {"anthropic": 7, "bedrock": 19, "openai": 27}
+curl -s "https://$CF_DOMAIN/api/auto-probe/latest" | jq '[.[] | select(.model_id | test("amazon\\.ergo"))
+  | {model_id, model_name, status, category, stop_reason, ttft_ms, tps}]'
+# 기댓값: 2행, status "success"
+#   global.amazon.ergo-1.0   "Bedrock Ergo 1.0 (Global)"
+#   us.amazon.ergo-1.0       "Bedrock Ergo 1.0 (US)"
+#   Ergo는 답하기 전에 항상 추론한다. 프로브는 출력 한도를 4096토큰 이상으로 보내고 TPS는 출력 토큰 수를 총 응답시간으로 나눈 값이다.
+#   reasoning 카테고리 회차에서는 한도를 추론에 다 써 stop_reason이 "max_tokens"이고 ttft_ms가 비어 있다. 성공 행이니 오류로 보지 않는다.
+
+# 3. PricingSync 수동 1회: §5-5의 2번과 같은 명령(SCHED, FAM, NETCFG, run-task)
+aws logs tail /ecs/pricingsync --since 15m --region $REGION | grep -E 'pricing_sync_runner:|long-context price below'
+# 기댓값: "pricing_sync_runner: 63 active channels"(53 + OpenAI 공식 가격 10), pending=0, errors=0.
+#   Ergo는 agreement offer가 없어 Nova처럼 AWS Price List에서 읽는다(usagetype APN2-amazon.ergo-1.0-mantle-*-global-standard,
+#   USE1-amazon.ergo-1.0-mantle-*-standard).
+
+# 4. /api/pricing: families 19, models 53, references 22, Ergo 셀, 변경 목록의 신규 채널 2건(한 번만)
+curl -s "https://$CF_DOMAIN/api/pricing" | jq '{families: (.families | length), models: (.models | length),
+  references: (.references | length), kinds: ([.references[].kind] | group_by(.) | map({(.[0]): length}) | add),
+  amazon: [.families[] | select(.provider == "amazon") | .family_key],
+  ergo: (.families[] | select(.family_key == "ergo-1.0") | {cp: .tiers.cp,
+    global: (.tiers.global | {input, output, cache_read, cache_write}),
+    us: (.tiers.us | {input, output, cache_read, cache_write}), in_region: .tiers.in_region}),
+  added: ([.changes.items[]? | select(.kind == "channel" and .before == null)] | length)}'
+# 기댓값: families 19, models 53, references 22, kinds {"agreement_offer": 17, "anthropic_doc": 1, "openai_doc": 1, "price_list": 3},
+#   amazon ["nova-2-lite", "ergo-1.0"],
+#   ergo cp null, global {1, 3, 0.03, 1.25}, us {1.1, 3.3, 0.033, 1.375}, in_region [],
+#   added: 배포 뒤 첫 동기화가 Ergo가 없던 스냅샷과 비교하므로 2건이 한 번 나오고, 그다음 동기화부터는 없다.
+#   60초 캐시가 있으니 런 뒤 1분 지나 확인한다.
+
+# 5. ExplorerVerify: 다음 스케줄 런(18:00 UTC) 또는 §5-12의 2번 수동 1회 뒤
+curl -s "https://$CF_DOMAIN/api/explorer/latest" | jq '{models: (.models | length), examples: ([.models[].examples[]] | length),
+  ergo: [.models | to_entries[] | select(.key | test("amazon\\.ergo")) | {(.key): [.value.examples[] | {api_id, status: .result.status}]}]}'
+# 기댓값: models 53, examples 89. Ergo 두 채널에 converse, invoke_model, responses 예제가 있고 런 뒤 status "passed".
+
+# 6. ParityRun: 다음 12시간 런 뒤
+curl -s "https://$CF_DOMAIN/api/parity/latest" | jq '[.results[] | select(.model_id | test("amazon\\.ergo"))]
+  | group_by(.model_id) | map({(.[0].model_id): (group_by(.surface) | map({(.[0].surface): (group_by(.status) | map({(.[0].status): length}) | add)}) | add)}) | add'
+# 기댓값: 채널마다 surface가 converse, chat_completions, responses 셋이고 broken이 없다. 프로브하는 셀은 채널당 32개다
+#   (converse 10, chat_completions 11, responses 11). 2026-12-02 단기 토큰 런에서는 Global이 지원 29, 미지원 3
+#   (converse count_tokens, chat_completions models_api, responses web_search), US가 지원 30, 미지원 2(count_tokens, models_api)였다.
+```
+
+- **운영 키 확인이 남아 있다.** 패리티의 `chat_completions`, `responses` 셀과 모델 탐색의 Responses 예제는 운영 `OPENAI_API_KEY` bearer로
+  `bedrock-runtime.<region>.amazonaws.com/openai/v1`을 호출한다. 2026-12-02에는 호스트 IAM 자격의 단기 토큰으로만 확인했고 운영 키로는
+  호출하지 않았다. 계정의 Bedrock API 키 사용자는 하나이고 정책이 `AmazonBedrockLimitedAccess`라 모델을 제한하지 않는다(읽기 전용 확인).
+  그래서 5번과 6번은 배포 뒤 첫 ExplorerVerify, ParityRun 런에서 꼭 본다. 키가 없으면 패리티는 그 셀을 `executor: …` broken으로,
+  모델 탐색은 "자격 증명 미주입" skipped로 기록한다(ADR-041). 자동 프로브와 Converse, InvokeModel 예제는 태스크 역할의 IAM 자격을 쓴다.
+- 화면 확인(Playwright, KO/EN, 390px): 대시보드 카드 53장(Ergo 1.0 묶음이 Nova 2.0 Lite 다음, GPT 6.2 Astra 앞), 추세 차트의 Ergo 색
+  (Global 카키 `#c0c080` 실선, US 노랑 `#f8f000` 파선), `/pricing`의 Amazon 표(표 이름이 Amazon Nova에서 Amazon으로 바뀌고 Nova 2.0 Lite,
+  Ergo 1.0 두 행, 패밀리 19개, Ergo 행은 Global CRIS와 US CRIS 두 칸)와 변경 배너의 신규 채널 2건, `/models` 카드 53장,
+  `/cost`의 채널 "Bedrock Amazon"(Nova의 지난 비용도 이 이름 아래에 나온다), `/prompts` 대상 17개(`Bedrock Ergo 1.0 (Global)`, `(US)` 추가),
+  수동 프로브 선택기의 "Bedrock Amazon (Global)", "Bedrock Amazon (US)" 묶음, `/parity`(다음 12시간 런부터, 제공사 카드 Amazon),
+  `/reliability`(Ergo 채널은 "Bedrock Global", "Bedrock US"), `/efficiency`, `/analysis`. `/gpt-on-aws`(23채널, 사이클당 230행)와
+  `/claude-features`(대표 7모델, 1365셀)는 그대로다.
+- Ergo 카드는 경고색과 위험색이 자주 보인다. TTFT가 추론 시간만큼 길고 TPS가 전체 응답시간 기준이라 낮게 나온다. 임계치(ADR-029)를
+  그대로 적용한 결과이고 이번에 기준을 바꾸지 않았다(ADR-041).
+- 자동 프로브 호출은 사이클마다 Ergo 2회가 늘고, 호출당 5~11초가 걸린다(wall-clock 상한 90초 안). 시간당 CP 호출(84회)은 그대로다.
+- README 스크린샷(`docs/images/ui/`)은 2026-11-21 캡처(v2.44.0) 그대로다. 운영에 Ergo가 올라간 뒤 `scripts/readme-art/capture.js`로 다시 찍는다.
+- 롤백 지점은 v2.45.0 이미지 `vc9e956b`(backend `:101`, frontend `:106`, `docs/reviews/2026-11-25-v245-deployment.md`)다. v2.46.0은 CDK를
+  바꾸지 않았으므로 현재 `cdk/`로 그 digest를 배포한다(`rollback.md` "v2.46.0에서 v2.45.0으로 되돌릴 때").
+
 ## 6. 후속 배포 (코드만 변경 시)
 
 ⚠️ **신규 env가 추가된 릴리스(예: v2.20.0 `OPENAI_GLOBAL_BASE_URL`, v2.25.0 `OPENAI_US_BASE_URL` + `BEDROCK_OPENAI_GPT_6_ASTRA_MODEL_ID`, v2.27.0 `BEDROCK_OPENAI_GPT_6_{SOL,LUNA}_MODEL_ID`, v2.32.0 `BEDROCK_OPENAI_GPT_61_SOL_MODEL_ID`, v2.38.0 `BEDROCK_OPENAI_GPT_61_TERRA_MODEL_ID`, v2.44.0 `BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID`와 `BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID`, v2.45.0에 되살린 `BEDROCK_OPENAI_GPT_56_{SOL,TERRA,LUNA}_MODEL_ID`)에는 이미지-only

@@ -143,6 +143,10 @@ export function modelLinks(modelId: string, modelName: string, lang: ExplorerLan
     if (modelId.includes("nova")) {
       links.push({ label: L("Amazon Nova docs", "Amazon Nova 문서"), url: "https://docs.aws.amazon.com/nova/latest/userguide/what-is-nova.html" });
     }
+    if (modelId.includes("amazon.ergo")) {
+      // Amazon Ergo 1.0 (v2.46.0) — 단가, 호출 경로, 추론 동작의 출처인 AWS 모델 카드
+      links.push({ label: L("Amazon Ergo 1.0 model card", "Amazon Ergo 1.0 모델 카드"), url: "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html" });
+    }
   } else if (ch.type === "anthropic-cp") {
     links.push(
       { label: L("Anthropic model docs", "Anthropic 모델 문서"), url: "https://docs.claude.com/en/docs/about-claude/models/overview" },

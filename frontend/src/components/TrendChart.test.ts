@@ -135,7 +135,7 @@ describe("trend chart line encoding", () => {
   const selection = [...defaultTrendSelection(CATALOG)];
 
   test("no two default-selected series share both colour and pattern, in either theme", () => {
-    expect(selection.length).toBeGreaterThanOrEqual(15);  // one series per family — 15 families since v2.44.0 (13 in v2.43.0, 18 in v2.42.0)
+    expect(selection.length).toBeGreaterThanOrEqual(19);  // one series per family — 19 families since v2.46.0 (18 in v2.45.0, 15 in v2.44.0, 13 in v2.43.0)
     for (const theme of THEMES) {
       const encodings = selection.map((name) => `${getColor(name, theme)}|${lineDash(name) ?? "solid"}`);
       expect(new Set(encodings).size).toBe(selection.length);
@@ -340,5 +340,38 @@ describe("trend chart line encoding", () => {
     expect(Object.keys(MODEL_COLORS).filter((label) => label.includes("(1P)"))).toEqual([]);
     expect(Object.keys(MODEL_COLORS).filter((label) => /GPT 5\.6 .*\(us-(east-2|west-2)\)/.test(label))).toEqual([]);
     expect(getColor("OpenAI GPT 5.6 Terra (us-west-2)", "light")).toBe(getColor("OpenAI GPT 5.6 Terra (Global)", "light"));
+  });
+
+  test("v2.46.0 Amazon Ergo 1.0 channels stay clear of other models with the same pattern and keep the contrast floor", () => {
+    const names = ["Bedrock Ergo 1.0 (Global)", "Bedrock Ergo 1.0 (US)"];
+    expect(names.map(lineDash)).toEqual([undefined, "6 3"]);
+    for (const name of names) {
+      expect(CATALOG).toContain(name);
+      // Nova 2.0 Lite is another model of the same provider group: the dashed Ergo line must not look like Nova's dashed lime
+      const nearest = nearestSamePattern(name, (other) => other.includes("Ergo 1.0"));
+      expect(nearest.delta, `${name} vs ${nearest.other} (${nearest.theme})`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+      for (const theme of THEMES) {
+        for (const card of CARD_BACKGROUNDS[theme]) {
+          expect(contrastRatio(getColor(name, theme), card), `${name} on ${card} (${theme})`)
+            .toBeGreaterThanOrEqual(MIN_CONTRAST[theme]);
+        }
+      }
+    }
+    // one family: one Lab hue, two distinct steps in both themes
+    const hues = names.map((name) => {
+      const [, a, b] = hexToLab(MODEL_COLORS[name]);
+      return Math.atan2(b, a) * 180 / Math.PI;
+    });
+    expect(Math.abs(hues[0] - hues[1])).toBeLessThan(10);
+    // the Global line is the family's default series: it keeps its distance from CP Sonnet 5.5
+    expect(selection).toContain(names[0]);
+    expect(selection).not.toContain(names[1]);
+    for (const theme of THEMES) {
+      expect(distance(names[0], names[1], theme), `Ergo 1.0 (${theme})`).toBeGreaterThanOrEqual(12);
+      expect(distance(names[0], "Anthropic Claude Sonnet 5.5 (US)", theme), `Ergo 1.0 vs CP Sonnet 5.5 (${theme})`)
+        .toBeGreaterThanOrEqual(MIN_DELTA_E);
+    }
+    // a label without its own entry (a later channel of the family) falls back to the Global colour, not to Nova's
+    expect(getColor("Bedrock Ergo 1.0 (ap-northeast-2)", "dark")).toBe(getColor("Bedrock Ergo 1.0 (Global)", "dark"));
   });
 });

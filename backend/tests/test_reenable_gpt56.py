@@ -138,7 +138,7 @@ def test_production_env_registers_27_openai_channels(monkeypatch):
     by_region = {r: sum(1 for k in openai if k.split(":")[1] == r) for r in ("global", "us", "us-east-1")}
     assert by_region == {"global": 10, "us": 7, "us-east-1": 10}
     assert openai == {k: v for k, v in ACTIVE_MODELS.items() if k.startswith("openai:")}
-    assert len(ACTIVE_MODELS) == 51  # Bedrock 17 + Claude Platform on AWS 7 + OpenAI 27
+    assert len(ACTIVE_MODELS) == 53  # Bedrock 19 + Claude Platform on AWS 7 + OpenAI 27 (51 until v2.46.0 added Amazon Ergo 1.0)
 
 
 def test_gpt56_ids_keep_the_gpt5_reasoning_marker_and_no_hide_pattern():
@@ -213,7 +213,7 @@ def test_bench_appends_gpt56_terra_to_both_lanes_and_leaves_sol_and_luna_out(mon
 
 def test_family_order_ends_with_the_gpt56_families():
     assert FAMILY_ORDER[-4:] == ("GPT 6 Luna", "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna")
-    assert len(FAMILY_ORDER) == 18  # 15 in v2.44.0
+    assert len(FAMILY_ORDER) == 19  # 15 in v2.44.0, 18 in v2.45.0 (v2.46.0 added Ergo 1.0 after Nova 2.0 Lite)
 
 
 @pytest.mark.parametrize("family", list(MODELS))

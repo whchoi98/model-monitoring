@@ -42,13 +42,13 @@ _YIELD_PER = 2000  # trend가 한 번에 가져오는 행 수(PostgreSQL은 서�
 
 def _channel(model_id: str) -> str:
     """Bedrock global / Bedrock us / Bedrock <aws-region>(in-region, bedrock:<region>:*) / Anthropic CP on AWS /
-    Bedrock Nova / OpenAI."""
+    Bedrock Amazon (Nova, Ergo — "Bedrock Nova" until v2.45.0) / OpenAI."""
     if model_id.startswith("anthropic:"):
         return "Anthropic (CP on AWS)"
     if model_id.startswith("openai:"):
         return "OpenAI"
     if model_id.startswith("global.amazon.") or model_id.startswith("us.amazon."):
-        return "Bedrock Nova"
+        return "Bedrock Amazon"
     if model_id.startswith("global."):
         return "Bedrock Global"
     if model_id.startswith("us."):
@@ -158,7 +158,7 @@ def get_channel_compare(
     window: str = Query("24h"),
     db: Session = Depends(get_db),
 ):
-    """채널별 (Bedrock Global / US / in-region(<aws-region>) / Nova / Anthropic CP / OpenAI) 합계."""
+    """채널별 (Bedrock Global / US / in-region(<aws-region>) / Amazon / Anthropic CP / OpenAI) 합계."""
     since = datetime.now(timezone.utc) - parse_window(window, max_window=_MAX_WINDOW)
     query, row_cost = with_row_cost(
         db.query(

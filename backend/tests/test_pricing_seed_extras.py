@@ -67,6 +67,8 @@ OPENAI_LIST = {  # 입력, 출력, 그다음 GPT 순서 — OpenAI 문서 Standa
     "gpt-5.6-luna": (0.2, 1.2, 0.02, 0.25, 0.4, 1.8, 0.04, 0.5),
 }
 NOVA = {"cache_read": 0.0825, "cache_write": 0}  # Nova 캐시 쓰기는 공식 $0 — None이 아니라 0
+# Amazon Ergo 1.0 (v2.46.0, 2026-12-02 Price List) — 캐시 읽기, 30분 캐시 쓰기
+ERGO = {"global": {"cache_read": 0.03, "cache_write": 1.25}, "us": {"cache_read": 0.033, "cache_write": 1.375}}
 
 OPUS_G, OPUS_US = "global.anthropic.claude-opus-5-5", "us.anthropic.claude-opus-5-5"
 # v2.38.x까지는 Opus 4.6 US, GPT 5.4 us-east-1, CP Haiku 4.5였고(v2.39.0에 모니터링에서 뺐다) v2.42.x까지는 Opus 4.8 US,
@@ -78,7 +80,7 @@ SOL61_E1, NOVA_ID, CP_OPUS5 = "openai:us-east-1:openai.gpt-6.1-sol", "us.amazon.
 
 def _expected(ident) -> dict:
     if ident.provider == "amazon":
-        named = NOVA
+        named = NOVA if ident.family_key == "nova-2-lite" else ERGO[ident.channel]
     elif ident.provider == "anthropic":
         table = {"global": CLAUDE_GLOBAL, "cp": CLAUDE_CP}.get(ident.channel, CLAUDE_US)
         named = dict(zip(CACHE, table[ident.family_key]))
@@ -116,8 +118,8 @@ def _add(eng, model_id, inp, out, status="seed", **extras):
         s.commit()
 
 
-def test_the_active_set_has_51_channels_plus_ten_openai_list_channels():
-    assert len(ACTIVE) == 61
+def test_the_active_set_has_53_channels_plus_ten_openai_list_channels():
+    assert len(ACTIVE) == 63
     assert sorted(i.family_key for i in ACTIVE.values() if i.channel == "openai_list") == sorted(OPENAI_LIST)
 
 
@@ -143,7 +145,7 @@ def test_seed_extra_returns_a_copy():
 
 def test_new_seed_rows_carry_the_extras_and_a_rerun_changes_nothing(engine, caplog):
     with caplog.at_level(logging.INFO, logger="pricing_seed"):
-        assert ensure_seed(engine, ACTIVE) == 61
+        assert ensure_seed(engine, ACTIVE) == 63
     rows = _rows(engine)
     assert set(rows) == set(ACTIVE)
     for model_id, row in rows.items():
@@ -164,7 +166,7 @@ def test_v230_seed_rows_get_only_their_null_extras_filled(engine, caplog):
     _add(engine, OPUS5_US, 5.0, 25.0)                            # not the seed value (5.5 / 27.5): left alone
     _add(engine, SOL_G, 2.0, 10.0, status="verified")            # only status='seed' rows are filled
     with caplog.at_level(logging.INFO, logger="pricing_seed"):
-        assert ensure_seed(engine, ACTIVE) == 61 - 7              # the return value still counts inserted rows only
+        assert ensure_seed(engine, ACTIVE) == 63 - 7              # the return value still counts inserted rows only
     assert "Price seed filled cache/long-context fields on 5 rows" in caplog.messages
     rows = _rows(engine)
     for model_id in (OPUS_G, SOL61_E1, NOVA_ID, CP_OPUS5):
@@ -194,7 +196,7 @@ def test_a_value_committed_between_the_snapshot_and_the_update_is_kept(engine):
             raced.append(statement)
             cursor.execute("UPDATE price_history SET cache_read_per_mtok = 0.3 WHERE model_id = ?", (OPUS_G,))
 
-    assert ensure_seed(engine, ACTIVE) == 61 - 1
+    assert ensure_seed(engine, ACTIVE) == 63 - 1
     event.remove(engine, "before_cursor_execute", concurrent_sync)
     assert raced, "the fill UPDATE never ran"
     row = _rows(engine)[OPUS_G]

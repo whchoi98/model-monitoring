@@ -1,6 +1,6 @@
 """Official unit-price sync (v2.30.0, ADR-030) — one run every 12 hours in the PricingSync task.
 
-Order: running row first -> Anthropic pricing.md -> OpenAI pricing.md -> Price List (Nova) -> agreement offers
+Order: running row first -> Anthropic pricing.md -> OpenAI pricing.md -> Price List (Nova, Ergo) -> agreement offers
 (one call per FM id; cheap sources first so a slow offers API cannot starve them) -> per-channel compare over
 every price field (input, output and, from v2.31.0, the display-only cache and long-context fields) -> run closed
 as completed / partial / failed. offerToken and presigned legalTerm URLs are stripped by `default_fetchers`
@@ -45,8 +45,8 @@ from pricing_sources import (
     ANTHROPIC_PRICING_URL,
     ANTHROPIC_SOURCE_ID,
     EPOCH,
-    NOVA_CACHE_USAGETYPES,
-    NOVA_USAGETYPES,
+    PRICELIST_CACHE_USAGETYPES,
+    PRICELIST_USAGETYPES,
     OPENAI_PRICING_URL,
     OPENAI_SOURCE_ID,
     PriceIdentity,
@@ -390,23 +390,25 @@ def _fetch_all(active: Mapping[str, PriceIdentity], fetchers: Fetchers, clock, s
                 error(f"openai_doc: {_parse_message(exc)}")
         settle_doc("openai_doc", openai_groups, openai_table, reason, OPENAI_SOURCE_ID)
 
-    # 3) AWS Price List — Nova (input, output, then the optional cache read and cache write usagetypes)
-    for family_key in sorted(groups["pricelist"]):
-        members = groups["pricelist"][family_key]
-        usagetypes = NOVA_USAGETYPES.get(family_key)
+    # 3) AWS Price List — Amazon Nova and Amazon Ergo (input, output, then the optional cache read and cache write
+    #    usagetypes). One query per source key: "nova-2-lite" for the Nova family, "ergo-1.0:global" and "ergo-1.0:us"
+    #    because every Ergo channel has its own usagetypes (v2.46.0).
+    for source_key in sorted(groups["pricelist"]):
+        members = groups["pricelist"][source_key]
+        usagetypes = PRICELIST_USAGETYPES.get(source_key)
         if usagetypes is None:
-            error(f"pricelist: no usagetypes for {family_key}")
+            error(f"pricelist: no usagetypes for {source_key}")
             settle(members, None, "unmapped", None)
             continue
-        wanted = (*usagetypes, *NOVA_CACHE_USAGETYPES.get(family_key, ()))
-        items, reason = fetch("pricelist", family_key, lambda ut=wanted: fetchers.pricelist(*ut))
+        wanted = (*usagetypes, *PRICELIST_CACHE_USAGETYPES.get(source_key, ()))
+        items, reason = fetch("pricelist", source_key, lambda ut=wanted: fetchers.pricelist(*ut))
         price = None
         if reason is None:
             try:
                 price = _quantized(parse_pricelist(items, *wanted))
-            except Exception as exc:  # noqa: BLE001 — any parser error only skips this family's channels
+            except Exception as exc:  # noqa: BLE001 — any parser error only skips this source key's channels
                 reason = "parse_failed"
-                error(f"pricelist {family_key}: {_parse_message(exc)}")
+                error(f"pricelist {source_key}: {_parse_message(exc)}")
         settle(members, price, reason, pricelist_source_id(usagetypes[0]))
 
     # 4) Bedrock agreement offers — Bedrock Claude + OpenAI (one call per FM id)

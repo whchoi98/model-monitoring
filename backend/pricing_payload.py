@@ -1,7 +1,7 @@
 """GET /api/pricing payload builder (v2.30.0, extra price fields v2.31.0, ADR-030) — pure function over price_history.
 
 The backend decides every order and number; the frontend and the three export formats reuse them as-is:
-- families: PROVIDER_ORDER (Anthropic Claude, OpenAI, Amazon Nova), then FAMILY_ORDER.
+- families: PROVIDER_ORDER (Anthropic Claude, OpenAI, Amazon), then FAMILY_ORDER.
 - tiers: always the five keys cp, openai_list, global, us (object or null) and in_region (always a list), in
   that order. Channels of one tier with equal values (all nine prices, verification, the full pending value
   set) form one element; in_region elements are ordered by region name.

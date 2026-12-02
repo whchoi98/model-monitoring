@@ -31,7 +31,8 @@ const WINDOW_OPTIONS: { value: string; labelKo: string; labelEn: string }[] = [
 const CHANNEL_COLORS: Record<string, string> = {
   "Bedrock Global": "bg-orange-500/15 text-orange-300 border-orange-500/30",
   "Bedrock US": "bg-pink-500/15 text-pink-300 border-pink-500/30",
-  "Bedrock Nova": "bg-lime-500/15 text-lime-300 border-lime-500/30",
+  // "Bedrock Amazon" = Nova 2.0 Lite + Ergo 1.0 (v2.46.0 — the backend sent "Bedrock Nova" until v2.45.x)
+  "Bedrock Amazon": "bg-lime-500/15 text-lime-300 border-lime-500/30",
   "Anthropic (CP on AWS)": "bg-purple-500/15 text-purple-300 border-purple-500/30",
   "Bedrock ap-northeast-2": "bg-sky-500/15 text-sky-300 border-sky-500/30",
   "OpenAI": "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",

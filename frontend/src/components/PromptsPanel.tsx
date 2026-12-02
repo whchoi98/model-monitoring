@@ -24,6 +24,7 @@ import RefreshControls from "./RefreshControls";
 // Sonnet 5.5 US와 Haiku 5.5(Global, US)는 v2.33.0 — us-east-1 OptimizePrompt가 anthropic.claude-haiku-5-5,
 // anthropic.claude-sonnet-5-5를 받는다(2026-10-07 실측, 백엔드가 프로파일 접두를 떼어 FM id로 보낸다).
 // Fable 5.2(Global, US)는 v2.41.0 — anthropic.claude-fable-5-2도 200(2026-11-09 실측).
+// Amazon Ergo 1.0(Global, US)은 v2.46.0 — amazon.ergo-1.0도 200(2026-12-02 실측).
 const OPTIMIZE_TARGET_MODELS: { id: string; label: string }[] = [
   // Bedrock Global Anthropic
   { id: "global.anthropic.claude-fable-5-2", label: "Bedrock Claude Fable 5.2 (Global)" },
@@ -41,8 +42,10 @@ const OPTIMIZE_TARGET_MODELS: { id: string; label: string }[] = [
   { id: "us.anthropic.claude-sonnet-5-5", label: "Bedrock Claude Sonnet 5.5 (US)" },
   { id: "us.anthropic.claude-sonnet-5", label: "Bedrock Claude Sonnet 5 (US)" },
   { id: "us.anthropic.claude-haiku-5-5", label: "Bedrock Claude Haiku 5.5 (US)" },
-  // Bedrock Nova
+  // Bedrock Amazon (Nova, Ergo)
   { id: "us.amazon.nova-2-lite-v1:0", label: "Bedrock Nova 2.0 Lite (US)" },
+  { id: "global.amazon.ergo-1.0", label: "Bedrock Ergo 1.0 (Global)" },
+  { id: "us.amazon.ergo-1.0", label: "Bedrock Ergo 1.0 (US)" },
 ];
 
 interface Props {

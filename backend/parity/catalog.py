@@ -174,7 +174,9 @@ FEATURE_IDS = [f["id"] for f in FEATURES]
 # reasoning_tokens 0(Responses와 Chat Completions).
 # "haiku-5"는 Claude Haiku 5.5(v2.33.0) — Sonnet 5.5처럼 adaptive 전용(thinking.type.enabled 400, 2026-10-07 실측)이라
 # Sonnet 5.5와 같은 판정을 받게 넣는다. haiku-4-5는 걸리지 않는다. forced tool_choice는 200이라 아래 마커에는 넣지 않는다.
-_REASONING_MARKERS = ("fable-5", "opus-4-8", "opus-4-7", "sonnet-5", "haiku-5", "gpt-5")  # "fable-5"는 fable-5-1, fable-5-2도 포함
+# "amazon.ergo"는 Amazon Ergo 1.0(v2.46.0) — 항상 추론을 먼저 한다. 2026-12-02 실측: Converse는 reasoningContent 블록,
+# Chat Completions와 Responses는 reasoning_tokens 70~155. forced tool_choice는 세 surface 모두 200이라 아래 마커에는 넣지 않는다.
+_REASONING_MARKERS = ("fable-5", "opus-4-8", "opus-4-7", "sonnet-5", "haiku-5", "gpt-5", "amazon.ergo")  # "fable-5"는 fable-5-1, fable-5-2도 포함
 
 # forced tool_choice(type "tool"/"any")를 400으로 거부하는 모델 — tool_use 프로브는 auto + 프롬프트
 # 지시로 대체한다 (도구 왕복 자체는 검증). Claude Fable 5.1(2026-08-31 출시):
@@ -192,6 +194,36 @@ _NO_FORCED_TOOL_CHOICE_MARKERS = ("fable-5-2", "fable-5-1", "opus-5-5", "sonnet-
 def supports_forced_tool_choice(model_id: str) -> bool:
     """tool_choice로 특정 도구를 강제할 수 있는 모델인지."""
     return not any(m in model_id for m in _NO_FORCED_TOOL_CHOICE_MARKERS)
+
+
+# 추론을 먼저 끝내고 본문을 내는 모델 (v2.46.0, ADR-041) — Amazon Ergo 1.0. 추론 토큰이 출력 한도에 들어가므로 패리티
+# 예산(256 / 512 / 2048)으로는 본문이 나오기 전에 한도가 끝난다. 2026-12-02 Global 스모크에서 그 예산으로 8셀이
+# broken이었고(Converse system_instructions, json_schema, strict_tool_use, Chat Completions system_instructions,
+# strict_tool_use, Responses streaming, system_instructions, strict_tool_use), 4096으로 올리면 Global, US 모두 broken이
+# 없었다(경계 10셀 4회 반복 모두 통과). 대시보드 프로브의 prober._output_budget와 같은 규칙이고 tests가 두 값을 고정한다 —
+# 이 모듈은 순수 로직이라 prober를 import하지 않는다.
+_REASONING_FIRST_MARKERS = ("amazon.ergo",)
+REASONING_FIRST_MIN_OUTPUT_TOKENS = 4096
+
+
+def is_reasoning_first(model_id: str) -> bool:
+    return any(m in model_id for m in _REASONING_FIRST_MARKERS)
+
+
+def output_budget(model_id: str, tokens: int) -> int:
+    """프로브가 보낼 출력 한도 — 추론을 먼저 하는 모델은 4096 이상, 그 밖의 모델은 피처 예산 그대로."""
+    if is_reasoning_first(model_id):
+        return max(tokens, REASONING_FIRST_MIN_OUTPUT_TOKENS)
+    return tokens
+
+
+# Bedrock 추론 프로파일이면서 bedrock-runtime의 OpenAI 호환 경로(/openai/v1)로도 서빙되는 모델 (v2.46.0) — Amazon Ergo 1.0.
+# InvokeModel 본문도 OpenAI Chat Completions 형식이다. Global은 서울, US는 us-east-1 bedrock-runtime을 쓴다(runner._execute).
+_BEDROCK_OPENAI_COMPAT_MARKERS = ("amazon.ergo",)
+
+
+def is_bedrock_openai_compat(model_id: str) -> bool:
+    return any(m in model_id for m in _BEDROCK_OPENAI_COMPAT_MARKERS)
 
 # 피처별 surface 제한 (v2.14.0) — 미기재 피처는 모든 surface 허용.
 # 검사 방법을 구현한 surface만 나열: 그 외 조합은 skipped (프로브 없음 ≠ 미지원).
@@ -227,6 +259,9 @@ def surfaces_for(model_id: str) -> list[str]:
     # Bedrock inference profile
     if "anthropic" in model_id:
         return ["converse", "invoke_model", "messages_mantle"]
+    if is_bedrock_openai_compat(model_id):
+        # Amazon Ergo 1.0 (v2.46.0) — Converse와 OpenAI 호환 두 surface. invoke_model 실행기는 Claude 본문 전용이라 뺀다.
+        return ["converse", "chat_completions", "responses"]
     return ["converse"]  # Nova 등 — invoke_model 네이티브 프로브 미구현
 
 
@@ -263,5 +298,12 @@ def is_applicable(feature_id: str, surface: str, model_id: str) -> bool:
     if feature_id in ("reasoning", "reasoning_effort") and not is_reasoning_capable(model_id):
         return False
     if feature_id == "adaptive_thinking" and "fable-5" not in model_id:
+        return False
+    # Ergo의 Converse는 additionalModelRequestFields에 무엇을 넣어도 받고 무시한다(2026-12-02: reasoning_effort,
+    # reasoning.effort 모두 200, 동작 변화 없음). 200만으로 supported가 되므로 프로브하지 않는다. OpenAI 호환 surface의
+    # effort는 "none"을 400으로 거부하는 실제 파라미터라 그대로 프로브한다.
+    # Converse `reasoning`은 건너뛰지 않는다. 그 프로브의 `thinking` 필드도 Ergo가 무시하지만, 판정은 200이 아니라 응답의
+    # reasoningContent 블록이다. Ergo는 요청과 상관없이 항상 추론하므로 "이 surface가 추론 내용을 돌려준다"는 실제 증거다.
+    if feature_id == "reasoning_effort" and surface == "converse" and is_reasoning_first(model_id):
         return False
     return True

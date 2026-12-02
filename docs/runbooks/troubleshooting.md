@@ -324,7 +324,7 @@ ORDER BY l.granted DESC, xact_age DESC;
 
 **배경**: PricingSync 태스크(`python -m pricing_sync_runner --once`, `rate(12 hours)`)가 공식 출처 4개에서 활성 49채널(v2.39.0)과 OpenAI 공식
 가격 9채널(표시 전용 `openai-list:<family_key>`, v2.31.0)의 단가(입력, 출력, 캐시, 긴 컨텍스트)를 읽는다. Bedrock agreement offer rate
-card(Bedrock Claude 18 + OpenAI 22, FM 17개를 순차 호출 — v2.39.0, 서울 in-region 2채널은 `APN2_*_standard`, v2.32.0), AWS Price List API(Nova 2.0 Lite), Anthropic
+card(Bedrock Claude 18 + OpenAI 22, FM 17개를 순차 호출 — v2.39.0, 서울 in-region 2채널은 `APN2_*_standard`, v2.32.0), AWS Price List API(Nova 2.0 Lite, v2.46.0부터 Ergo 1.0 Global과 US), Anthropic
 `https://platform.claude.com/docs/en/about-claude/pricing.md`(Claude Platform on AWS 8), OpenAI
 `https://developers.openai.com/api/docs/pricing.md`(OpenAI 공식 가격 9)다. 2026-10-27 확인으로 OpenAI 문서 Standard 표의 "cache writes" 열이
 "30m write"와 "12h write"로 바뀌어 OpenAI 공식 가격의 캐시 쓰기 두 필드는 동기화가 읽지 못한다(None 관측은 변경이 아니라 seed 값이 남는다, ADR-033 후속). 공식 값을 구하지 못한 채널은
@@ -374,7 +374,7 @@ done
 | Anthropic 문서 형식 변경 | CP 10셀만 `stale`, 채널 결과 `skipped:parse_failed`, 로그에 `pricing sync: anthropic_doc: <파서 메시지>` 경고 한 줄. 메시지는 `'## Model pricing' heading not found`, `no pricing table under '## Model pricing'`, `pricing table headers not recognised: [...]`(헤더 "Model", "Base input tokens", "Output tokens" 중 하나가 없음), `pricing table has no parseable rows`, 그 밖의 예외면 `<예외 타입>: <문구>`다. 파서 예외는 종류와 상관없이 그 출처 채널만 건너뛰고, 다른 출처가 성공했으면 런은 `partial`로 끝난다. 표는 읽혔는데 모델명만 없으면 그 채널만 `skipped:not_found`이고 경고는 `pricing sync: anthropic_doc: model '<이름>' not in the table`이다. 캐시 열("Cache hits and refreshes", "5m cache writes", "1h cache writes", v2.31.0)만 없어지면 오류 없이 그 필드만 관측 없음이고 저장 값은 그대로다 | 문서를 열어 표 구조를 확인하고 `backend/pricing_parsers.py` `parse_anthropic_pricing_md`와 fixture를 고친다. 모델명이 바뀌었으면(`not in the table`) `pricing_sources.ANTHROPIC_DOC_NAMES`도 고친다 |
 | OpenAI 문서 형식 변경 (v2.31.0) | OpenAI 공식 가격 9셀만 `stale`, 채널 결과 `skipped:parse_failed`, 로그에 `pricing sync: openai_doc: <파서 메시지>` 경고 한 줄. 제목이 없으면 메시지는 `'### Standard pricing data' heading not found`이고, 제목 아래 표가 없거나 필수 헤더("Model", "Short context input", "Short context output")가 없거나 읽을 행이 없어도 `PriceParseError` 메시지가 찍힌다. 다른 출처가 성공했으면 런은 `partial`이다. 표는 읽혔는데 모델 이름만 없으면 그 채널만 `skipped:not_found`이고 경고는 `pricing sync: openai_doc: model '<이름>' not in the table`이다(같은 모델 이름이 입력이나 출력이 다른 두 행으로 나와 모호할 때도 같다). 추적하는 모델 행의 값만 이상하면(예: 0으로 반올림되는 캐시 값) 그 채널만 `skipped:parse_failed`이고 경고는 `pricing sync: openai_doc <이름>: <메시지>`다. 캐시나 긴 컨텍스트 열만 없어지면 오류 없이 그 필드만 관측 없음이고 저장 값은 그대로다 | `curl -s https://developers.openai.com/api/docs/pricing.md \| grep -A3 '^### Standard pricing data'`로 제목과 헤더를 보고 `backend/pricing_parsers.py` `parse_openai_pricing_md`와 fixture(`backend/tests/fixtures/pricing/openai_pricing.md`)를 고친다. 문서의 모델 이름은 패밀리 키(`gpt-6-astra` 등)와 정확히 일치해야 한다 |
 | 오퍼 형식 변경 | 특정 모델 채널만 `skipped:<reason>`(오퍼 수 ≠ 1, 필수 차원 없음) | `aws bedrock list-foundation-model-agreement-offers --model-id <FM id> --offer-type PUBLIC --region us-east-1 --query 'offers[].termDetails.usageBasedPricingTerm.rateCard[].[dimension, price, unit]' --output table`로 차원 이름을 보고 `pricing_parsers.DIMENSION_RE`와 선택 순서를 고친다(출력에 `offerToken`과 `legalTerm.url`이 나오지 않도록 `--query`를 유지한다) |
-| Price List 단위 변경 | Nova 1셀만 `stale` | `unit`이 `1K tokens`가 아니면 파서가 변경 없음으로 둔다. 새 단위를 확인하고 `parse_pricelist`를 고친다. 캐시 usagetype(`USE1-Nova2.0Lite-cache-read-input-token-count`, `USE1-Nova2.0Lite-cache-write-input-token-count`, v2.31.0)은 fail-soft라 형식이 달라도 그 필드만 관측 없음이고 셀은 `verified`로 남는다 |
+| Price List 단위 변경 | Nova 1셀과 Ergo 2셀(v2.46.0)만 `stale` | `unit`이 `1K tokens`가 아니면 파서가 변경 없음으로 둔다. 새 단위를 확인하고 `parse_pricelist`를 고친다. 캐시 usagetype(`USE1-Nova2.0Lite-cache-read-input-token-count`, `USE1-Nova2.0Lite-cache-write-input-token-count`, v2.31.0)은 fail-soft라 형식이 달라도 그 필드만 관측 없음이고 셀은 `verified`로 남는다 |
 | 5분 상한 초과 | 런 `partial`, 채널 결과 `skipped:deadline`, 로그에 `pricing sync: deadline: 300s exceeded before <출처> <호출>` 경고 한 줄(예: `before offers openai.gpt-5.6-sol`). 적힌 호출은 상한을 넘긴 뒤 처음 건너뛴 호출이고, 호출 순서가 Anthropic 문서 → OpenAI 문서(v2.31.0) → Price List → 오퍼(FM id 사전순)라 그 호출과 뒤의 호출이 모두 `skipped:deadline`이다 | 대개 출처 응답 지연이다. 다음 런에서 회복하는지 본다. 상한은 호출 직전에만 검사한다. 재시도된 호출은 `retry n/3` 경고를 남기지만, 재시도 없이 느리게 성공한 호출(시도 1회에 연결 10초, 읽기 대기 30초 상한)은 로그를 남기지 않고 호출별 소요 시간도 기록하지 않는다. 그래서 반복되는데 재시도 경고가 없으면 특정 출처가 아니라 호출들이 고르게 느린 것이다. 태스크의 외부 경로(NAT 게이트웨이 경유 us-east-1, `platform.claude.com`, `developers.openai.com`)를 확인한다 |
 | 다른 런이 실행 중 | 로그에 잠금을 못 잡아 종료했다는 한 줄(`lock 917350004 held by another sync`), 새 런 행 없음, exit code 1 | 정상이다(`pg_try_advisory_lock(917350004)`로 수동 실행과 스케줄 실행이 겹치지 않게 한다. 기다리지 않는 잠금이라 두 번째 런은 즉시 끝난다). 앞 런이 끝난 뒤 다시 실행한다 |
 | seed 또는 테이블 준비 실패 | 로그에 `pricing_sync_runner: create_tables failed`, `pricing_sync_runner: ensure_price_columns failed`(v2.31.0, 위 "단가 열 마이그레이션 실패"), `pricing_sync_runner: ensure_seed failed — sync skipped` 중 하나와 예외 traceback 한 묶음, 런 요약 줄 없음, 새 런 행 없음(`last_sync`가 그대로), exit code 1 | 동기화 전에 멈춘 것이다. 먼저 DB 연결(RDS 상태, 태스크 보안 그룹, DB secret)을 확인한다. `ensure_seed` 예외가 `canceling statement due to lock timeout`이면 seed 잠금 `pg_advisory_xact_lock(917350003)`을 5초(`lock_timeout`) 안에 못 잡은 것이다. 같은 잠금을 쓰는 backend 기동 seed와 겹쳤으면 backend 배포가 끝난 뒤 다시 실행한다. 반복되면 잠금을 쥔 세션을 찾는다(`SELECT a.pid, a.state, a.xact_start, a.query FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE l.locktype = 'advisory' AND l.objid = 917350003`). `canceling statement due to statement timeout`이면 30초 안에 끝나지 않은 느린 쿼리다 |
@@ -408,7 +408,7 @@ curl -s "https://$CF_DOMAIN/api/admin/pricing/pending" -H "Authorization: Bearer
 ### 판단과 조치
 
 1. 새 값을 공식 페이지에서 직접 확인한다. Bedrock 채널은 AWS 모델 카드나 Amazon Bedrock 요금 페이지, Claude Platform on AWS는
-   Anthropic 요금 문서, Nova는 Amazon Bedrock 요금 페이지, OpenAI 공식 가격(v2.31.0)은 OpenAI 요금 문서
+   Anthropic 요금 문서, Nova와 Ergo(v2.46.0)는 Amazon Bedrock 요금 페이지, OpenAI 공식 가격(v2.31.0)은 OpenAI 요금 문서
    (`https://developers.openai.com/api/docs/pricing`)다. v2.31.1부터 `/pricing` 참고 자료에는 셀이 인용한 출처만 있고(오퍼 요금표,
    Price List, Anthropic 문서, OpenAI 문서) 모델 카드와 Amazon Bedrock 요금 페이지 항목은 없다. 세 요금 페이지 링크는 화면 상단 안내
    상자와 Markdown 다운로드 머리말(`공식 요금 페이지:` 줄)에 있다.
@@ -668,3 +668,23 @@ aws logs tail /ecs/gptbench --since 2h --region $REGION \
 - 같은 채널이 매 사이클 `WallClockTimeout`이면 그 채널 호스트 문제다. 갈래를 호스트별로 나눴으므로(호스트가 다르면 서로의 대기열에
   끼지 않는다) 다른 갈래의 채널은 영향을 받지 않는다. v2.32.1부터 Mantle 리전도 갈래가 따로라 다른 Mantle 리전 채널도 영향을 받지 않는다.
 - 갈래 예외는 코드 결함이다. traceback을 보관하고 `backend/gptbench.py`를 고친다. 그 사이클의 다른 갈래 결과는 이미 저장돼 있다.
+
+---
+
+## Amazon Ergo 1.0: 빈 TTFT, 경고색 카드, OpenAI 호환 셀 실패 (v2.46.0, ADR-041)
+
+**배경**: Ergo 1.0(`global.amazon.ergo-1.0`, `us.amazon.ergo-1.0`)은 답하기 전에 항상 추론하고 끌 수 없다. 추론 토큰이 출력 한도에
+들어가고 본문은 추론 뒤에 한 번에 온다. 그래서 Ergo에만 두 규칙을 쓴다. 프로브가 출력 한도를 4096토큰 이상으로 보내고, TPS는 출력
+토큰 수를 총 응답시간으로 나눈다(다른 모델은 첫 토큰 이후 시간 기준). 자동 프로브, 수동 프로브, Comparison Lab이 같은 prober 경로를 쓴다.
+
+| 증상 | 원인 | 조치 |
+|------|------|------|
+| Ergo 카드의 TTFT가 비어 있고 stop reason이 `max_tokens`인데 status는 success | reasoning 카테고리 회차다. 한도 4096을 추론에 다 써 본문 없이 끝난다. 여섯 회차에 한 번꼴이다 | 정상 동작이다. 다른 카테고리 회차에서 본문이 오는지 본다 |
+| Ergo 카드의 TTFT, TPS가 자주 경고색이나 위험색 | TTFT가 추론 시간(2026-12-02 측정 5~11초)만큼 길고 TPS가 전체 시간 기준이라 낮다. 임계치(ADR-029)는 그대로다 | 정상 동작이다. 기준을 바꾸려면 `frontend/src/lib/metricGrade.ts`의 표를 다시 도출한다 |
+| 다른 카테고리에서도 Ergo가 매번 본문 없이 `max_tokens` | 출력 한도가 4096보다 작게 나갔을 수 있다 | `prober._REASONING_FIRST_MODEL_PATTERNS`에 `"amazon.ergo"`가 있는지, 배포한 이미지가 v2.46.0 이상인지 확인한다 |
+| `/parity`에서 Ergo의 `chat_completions`, `responses` 셀이 `executor: …` broken | OpenAI 호환 호출은 운영 `OPENAI_API_KEY` bearer를 쓴다. 키가 태스크에 없거나 Bedrock이 그 키의 Ergo 호출을 거부했다 | 증거 모달의 오류 문구를 본다. SSM `/bedrock-monitor/openai-api-key`와 태스크 secret 주입, 키 사용자의 정책(2026-12-02 확인 때는 `AmazonBedrockLimitedAccess`)을 확인한다. `converse` 셀은 태스크 역할의 IAM 자격이라 영향이 없다 |
+| `/models`에서 Ergo의 Responses 예제가 건너뜀 "자격 증명 미주입" | ExplorerVerify 태스크에 `OPENAI_API_KEY`가 없다 | 위와 같다. Converse, InvokeModel 예제는 IAM 자격이라 따로 통과한다 |
+| Ergo에 temperature를 보낸 호출이 400 | Ergo는 temperature를 받지 않는다("doesn't support the temperature field") | prober는 보내지 않는다(`_REASONING_MODEL_PATTERNS`). 직접 호출할 때는 필드를 뺀다 |
+
+운영 키로 Ergo를 호출한 기록은 2026-12-02 현재 없다(단기 토큰으로만 확인). 배포 뒤 첫 ParityRun과 ExplorerVerify 런의 결과가 첫 확인이다
+(`deploy.md` §5-18의 5번, 6번).

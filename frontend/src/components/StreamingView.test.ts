@@ -69,6 +69,12 @@ describe("extractModelName", () => {
     // GPT 5.5는 v2.43.0에 뺀 그대로다 — family 이름 없이 "GPT"로만 읽힌다.
     expect(name("openai:us-east-1:openai.gpt-5.5:1")).toBe("GPT (us-east-1)");
   });
+  test("Amazon Ergo 1.0(v2.46.0)은 Global 서픽스와 서픽스 없는 US로 읽히고 Nova로 접히지 않는다", () => {
+    expect(name("global.amazon.ergo-1.0:1")).toBe("Ergo 1.0 (Global)");
+    expect(name("us.amazon.ergo-1.0:2")).toBe("Ergo 1.0");
+    // 같은 Amazon 묶음의 Nova는 그대로다
+    expect(name("us.amazon.nova-2-lite-v1:0:3")).toBe("Nova 2.0 Lite");
+  });
   test("FM id 안의 ':'는 마지막 iteration 세그먼트만 떼어 낸다", () => {
     expect(name("us.amazon.nova-2-lite-v1:0:1")).toBe("Nova 2.0 Lite");
     expect(name("bedrock:ap-northeast-2:anthropic.claude-sonnet-5:3")).toBe("Claude Sonnet 5 (ap-northeast-2)");

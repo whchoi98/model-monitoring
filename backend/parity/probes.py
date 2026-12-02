@@ -5,6 +5,8 @@
 
 비용 통제: max_tokens 기본 256 (structured_output 512, reasoning 2048 — thinking budget 요구),
 caching 프로브만 2회 호출. 64는 코드펜스 JSON·canary 응답이 절단돼 false-Broken을 유발했음 (run #1).
+추론을 먼저 하는 모델(Amazon Ergo 1.0, v2.46.0)은 Converse, Chat Completions, Responses 실행기가 보내는 한도를
+catalog.output_budget으로 4096 이상으로 올린다 — 추론 토큰이 한도에 들어가 위 예산으로는 본문 전에 끝난다(2026-12-02).
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from parity.engine import (
     classify_error,
     json_object_keys,
 )
-from parity.catalog import supports_forced_tool_choice
+from parity.catalog import output_budget, supports_forced_tool_choice
 
 CANARY = "PARITY_OK_7391"
 _MAX_TOKENS = 256
@@ -156,7 +158,7 @@ def probe_converse(client, model_id: str, feature: str) -> ProbeOutcome:
 
     if feature == "basic":
         kw = dict(messages=[{"role": "user", "content": [{"text": _BASIC_PROMPT}]}],
-                  inferenceConfig={"maxTokens": _MAX_TOKENS})
+                  inferenceConfig={"maxTokens": output_budget(model_id, _MAX_TOKENS)})
         def fn():
             r = converse(**kw)
             text = "".join(b.get("text", "") for b in r["output"]["message"]["content"])
@@ -165,7 +167,7 @@ def probe_converse(client, model_id: str, feature: str) -> ProbeOutcome:
 
     if feature == "streaming":
         kw = dict(messages=[{"role": "user", "content": [{"text": "1부터 30까지 세어보세요."}]}],
-                  inferenceConfig={"maxTokens": _MAX_TOKENS})
+                  inferenceConfig={"maxTokens": output_budget(model_id, _MAX_TOKENS)})
         def fn():
             r = client.converse_stream(modelId=model_id, **kw)
             events = sum(1 for e in r["stream"] if "contentBlockDelta" in e)
@@ -175,7 +177,7 @@ def probe_converse(client, model_id: str, feature: str) -> ProbeOutcome:
     if feature == "system_instructions":
         kw = dict(system=[{"text": _SYSTEM_PROMPT}],
                   messages=[{"role": "user", "content": [{"text": _BASIC_PROMPT}]}],
-                  inferenceConfig={"maxTokens": _MAX_TOKENS})
+                  inferenceConfig={"maxTokens": output_budget(model_id, _MAX_TOKENS)})
         def fn():
             r = converse(**kw)
             text = "".join(b.get("text", "") for b in r["output"]["message"]["content"])
@@ -191,7 +193,7 @@ def probe_converse(client, model_id: str, feature: str) -> ProbeOutcome:
                 # Fable 5.2, 5.1은 forced tool_choice를 400으로 거부 → auto + 프롬프트 지시 (catalog.supports_forced_tool_choice)
                 "toolChoice": {"tool": {"name": "echo"}} if supports_forced_tool_choice(model_id) else {"auto": {}},
             },
-            inferenceConfig={"maxTokens": _MAX_TOKENS},
+            inferenceConfig={"maxTokens": output_budget(model_id, _MAX_TOKENS)},
         )
         def fn():
             r = converse(**kw)
@@ -205,7 +207,7 @@ def probe_converse(client, model_id: str, feature: str) -> ProbeOutcome:
     if feature == "structured_output":
         kw = dict(system=[{"text": "JSON 객체만 출력. 다른 텍스트 금지."}],
                   messages=[{"role": "user", "content": [{"text": _JSON_PROMPT}]}],
-                  inferenceConfig={"maxTokens": _JSON_MAX_TOKENS})
+                  inferenceConfig={"maxTokens": output_budget(model_id, _JSON_MAX_TOKENS)})
         def fn():
             r = converse(**kw)
             text = "".join(b.get("text", "") for b in r["output"]["message"]["content"])
@@ -215,7 +217,7 @@ def probe_converse(client, model_id: str, feature: str) -> ProbeOutcome:
     if feature == "reasoning":
         kw = dict(
             messages=[{"role": "user", "content": [{"text": "17 x 23은? 단계적으로 생각하세요."}]}],
-            inferenceConfig={"maxTokens": _REASONING_MAX_TOKENS},
+            inferenceConfig={"maxTokens": output_budget(model_id, _REASONING_MAX_TOKENS)},
             additionalModelRequestFields={"thinking": {"type": "enabled", "budget_tokens": _REASONING_BUDGET}},
         )
         def fn():
@@ -228,7 +230,7 @@ def probe_converse(client, model_id: str, feature: str) -> ProbeOutcome:
         kw = dict(
             system=[{"text": _CACHE_PAD}, {"cachePoint": {"type": "default"}}],
             messages=[{"role": "user", "content": [{"text": _BASIC_PROMPT}]}],
-            inferenceConfig={"maxTokens": _MAX_TOKENS},
+            inferenceConfig={"maxTokens": output_budget(model_id, _MAX_TOKENS)},
         )
         def fn():
             converse(**kw)
@@ -263,7 +265,7 @@ def probe_converse(client, model_id: str, feature: str) -> ProbeOutcome:
     if feature == "reasoning_effort":
         kw = dict(
             messages=[{"role": "user", "content": [{"text": _BASIC_PROMPT}]}],
-            inferenceConfig={"maxTokens": _MAX_TOKENS},
+            inferenceConfig={"maxTokens": output_budget(model_id, _MAX_TOKENS)},
             additionalModelRequestFields={"output_config": {"effort": "low"}},
         )
         def fn():
@@ -274,7 +276,7 @@ def probe_converse(client, model_id: str, feature: str) -> ProbeOutcome:
 
     if feature == "json_schema":
         kw = dict(messages=[{"role": "user", "content": [{"text": _SCHEMA_PROMPT}]}],
-                  inferenceConfig={"maxTokens": _JSON_MAX_TOKENS},
+                  inferenceConfig={"maxTokens": output_budget(model_id, _JSON_MAX_TOKENS)},
                   outputConfig={"textFormat": _CONVERSE_TEXT_FORMAT})
         def fn():
             r = converse(**kw)
@@ -289,7 +291,7 @@ def probe_converse(client, model_id: str, feature: str) -> ProbeOutcome:
                                         "inputSchema": {"json": _STRICT_SCHEMA}, "strict": True}}],
                 "toolChoice": {"tool": {"name": "echo"}} if supports_forced_tool_choice(model_id) else {"auto": {}},
             },
-            inferenceConfig={"maxTokens": _MAX_TOKENS},
+            inferenceConfig={"maxTokens": output_budget(model_id, _MAX_TOKENS)},
         )
         def fn():
             r = converse(**kw)
@@ -714,7 +716,7 @@ def probe_messages(client, actual_id: str, feature: str) -> ProbeOutcome:
 
 def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome:
     if feature == "basic":
-        kw = dict(max_completion_tokens=_MAX_TOKENS, messages=[{"role": "user", "content": _BASIC_PROMPT}])
+        kw = dict(max_completion_tokens=output_budget(actual_id, _MAX_TOKENS), messages=[{"role": "user", "content": _BASIC_PROMPT}])
         def fn():
             r = client.chat.completions.create(model=actual_id, **kw)
             text = r.choices[0].message.content
@@ -722,7 +724,7 @@ def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "streaming":
-        kw = dict(max_completion_tokens=_MAX_TOKENS,
+        kw = dict(max_completion_tokens=output_budget(actual_id, _MAX_TOKENS),
                   messages=[{"role": "user", "content": "1부터 30까지 세어보세요."}], stream=True)
         def fn():
             stream = client.chat.completions.create(model=actual_id, **kw)
@@ -731,7 +733,7 @@ def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "system_instructions":
-        kw = dict(max_completion_tokens=_MAX_TOKENS,
+        kw = dict(max_completion_tokens=output_budget(actual_id, _MAX_TOKENS),
                   messages=[{"role": "system", "content": _SYSTEM_PROMPT},
                             {"role": "user", "content": _BASIC_PROMPT}])
         def fn():
@@ -742,7 +744,7 @@ def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome
 
     if feature == "tool_use":
         kw = dict(
-            max_completion_tokens=_MAX_TOKENS,
+            max_completion_tokens=output_budget(actual_id, _MAX_TOKENS),
             messages=[{"role": "user", "content": _TOOL_PROMPT}],
             tools=[{"type": "function", "function": {"name": "echo", "description": _ECHO_TOOL_DESC,
                     "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}}],
@@ -756,7 +758,7 @@ def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "structured_output":
-        kw = dict(max_completion_tokens=_JSON_MAX_TOKENS, response_format={"type": "json_object"},
+        kw = dict(max_completion_tokens=output_budget(actual_id, _JSON_MAX_TOKENS), response_format={"type": "json_object"},
                   messages=[{"role": "user", "content": _JSON_PROMPT}])
         def fn():
             r = client.chat.completions.create(model=actual_id, **kw)
@@ -765,7 +767,7 @@ def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "reasoning":
-        kw = dict(max_completion_tokens=_REASONING_MAX_TOKENS, reasoning_effort="low",
+        kw = dict(max_completion_tokens=output_budget(actual_id, _REASONING_MAX_TOKENS), reasoning_effort="low",
                   messages=[{"role": "user", "content": "17 x 23은?"}])
         def fn():
             r = client.chat.completions.create(model=actual_id, **kw)
@@ -775,7 +777,7 @@ def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "caching":
-        kw = dict(max_completion_tokens=_MAX_TOKENS,
+        kw = dict(max_completion_tokens=output_budget(actual_id, _MAX_TOKENS),
                   messages=[{"role": "system", "content": _CACHE_PAD}, {"role": "user", "content": _BASIC_PROMPT}])
         def fn():
             client.chat.completions.create(model=actual_id, **kw)
@@ -787,7 +789,7 @@ def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome
 
 
     if feature == "reasoning_effort":
-        kw = dict(max_completion_tokens=_REASONING_MAX_TOKENS, reasoning_effort="high",
+        kw = dict(max_completion_tokens=output_budget(actual_id, _REASONING_MAX_TOKENS), reasoning_effort="high",
                   messages=[{"role": "user", "content": _BASIC_PROMPT}])
         def fn():
             r = client.chat.completions.create(model=actual_id, **kw)
@@ -796,7 +798,7 @@ def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "json_schema":
-        kw = dict(max_completion_tokens=_JSON_MAX_TOKENS,
+        kw = dict(max_completion_tokens=output_budget(actual_id, _JSON_MAX_TOKENS),
                   response_format={"type": "json_schema",
                                    "json_schema": {"name": "city_info", "strict": True, "schema": _JSON_SCHEMA}},
                   messages=[{"role": "user", "content": _SCHEMA_PROMPT}])
@@ -807,7 +809,7 @@ def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome
 
     if feature == "strict_tool_use":
         kw = dict(
-            max_completion_tokens=_MAX_TOKENS,
+            max_completion_tokens=output_budget(actual_id, _MAX_TOKENS),
             messages=[{"role": "user", "content": _STRICT_TOOL_PROMPT}],
             tools=[{"type": "function", "function": {"name": "echo", "description": _ECHO_TOOL_DESC,
                                                      "parameters": _STRICT_SCHEMA, "strict": True}}],
@@ -836,7 +838,7 @@ def probe_chat_completions(client, actual_id: str, feature: str) -> ProbeOutcome
 
 def probe_responses(client, actual_id: str, feature: str) -> ProbeOutcome:
     if feature == "basic":
-        kw = dict(max_output_tokens=_MAX_TOKENS, input=_BASIC_PROMPT)
+        kw = dict(max_output_tokens=output_budget(actual_id, _MAX_TOKENS), input=_BASIC_PROMPT)
         def fn():
             r = client.responses.create(model=actual_id, **kw)
             text = getattr(r, "output_text", "")
@@ -844,7 +846,7 @@ def probe_responses(client, actual_id: str, feature: str) -> ProbeOutcome:
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "streaming":
-        kw = dict(max_output_tokens=_MAX_TOKENS, input="1부터 30까지 세어보세요.", stream=True)
+        kw = dict(max_output_tokens=output_budget(actual_id, _MAX_TOKENS), input="1부터 30까지 세어보세요.", stream=True)
         def fn():
             stream = client.responses.create(model=actual_id, **kw)
             events = sum(1 for e in stream if getattr(e, "type", "") == "response.output_text.delta")
@@ -852,7 +854,7 @@ def probe_responses(client, actual_id: str, feature: str) -> ProbeOutcome:
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "system_instructions":
-        kw = dict(max_output_tokens=_MAX_TOKENS, instructions=_SYSTEM_PROMPT, input=_BASIC_PROMPT)
+        kw = dict(max_output_tokens=output_budget(actual_id, _MAX_TOKENS), instructions=_SYSTEM_PROMPT, input=_BASIC_PROMPT)
         def fn():
             r = client.responses.create(model=actual_id, **kw)
             text = getattr(r, "output_text", "")
@@ -861,7 +863,7 @@ def probe_responses(client, actual_id: str, feature: str) -> ProbeOutcome:
 
     if feature == "tool_use":
         kw = dict(
-            max_output_tokens=_MAX_TOKENS, input=_TOOL_PROMPT,
+            max_output_tokens=output_budget(actual_id, _MAX_TOKENS), input=_TOOL_PROMPT,
             tools=[{"type": "function", "name": "echo", "description": _ECHO_TOOL_DESC,
                     "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}],
             tool_choice="required",
@@ -876,7 +878,7 @@ def probe_responses(client, actual_id: str, feature: str) -> ProbeOutcome:
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "structured_output":
-        kw = dict(max_output_tokens=_JSON_MAX_TOKENS, input=_JSON_PROMPT,
+        kw = dict(max_output_tokens=output_budget(actual_id, _JSON_MAX_TOKENS), input=_JSON_PROMPT,
                   text={"format": {"type": "json_object"}})
         def fn():
             r = client.responses.create(model=actual_id, **kw)
@@ -885,7 +887,7 @@ def probe_responses(client, actual_id: str, feature: str) -> ProbeOutcome:
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "reasoning":
-        kw = dict(max_output_tokens=_REASONING_MAX_TOKENS, reasoning={"effort": "low"}, input="17 x 23은?")
+        kw = dict(max_output_tokens=output_budget(actual_id, _REASONING_MAX_TOKENS), reasoning={"effort": "low"}, input="17 x 23은?")
         def fn():
             r = client.responses.create(model=actual_id, **kw)
             details = getattr(r.usage, "output_tokens_details", None)
@@ -894,7 +896,7 @@ def probe_responses(client, actual_id: str, feature: str) -> ProbeOutcome:
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "caching":
-        kw = dict(max_output_tokens=_MAX_TOKENS, instructions=_CACHE_PAD, input=_BASIC_PROMPT)
+        kw = dict(max_output_tokens=output_budget(actual_id, _MAX_TOKENS), instructions=_CACHE_PAD, input=_BASIC_PROMPT)
         def fn():
             client.responses.create(model=actual_id, **kw)
             r2 = client.responses.create(model=actual_id, **kw)
@@ -904,7 +906,7 @@ def probe_responses(client, actual_id: str, feature: str) -> ProbeOutcome:
         return _run(fn, _req_snapshot(actual_id, note="동일 요청 2회 — 2번째 usage로 캐시 판정", **kw))
 
     if feature == "web_search":
-        kw = dict(max_output_tokens=_JSON_MAX_TOKENS, tools=[{"type": "web_search"}], input=_SEARCH_PROMPT)
+        kw = dict(max_output_tokens=output_budget(actual_id, _JSON_MAX_TOKENS), tools=[{"type": "web_search"}], input=_SEARCH_PROMPT)
         def fn():
             r = client.responses.create(model=actual_id, **kw)
             types = [getattr(item, "type", "?") for item in getattr(r, "output", []) or []]
@@ -915,14 +917,14 @@ def probe_responses(client, actual_id: str, feature: str) -> ProbeOutcome:
 
 
     if feature == "reasoning_effort":
-        kw = dict(max_output_tokens=_REASONING_MAX_TOKENS, reasoning={"effort": "high"}, input=_BASIC_PROMPT)
+        kw = dict(max_output_tokens=output_budget(actual_id, _REASONING_MAX_TOKENS), reasoning={"effort": "high"}, input=_BASIC_PROMPT)
         def fn():
             r = client.responses.create(model=actual_id, **kw)
             return getattr(r, "status", "") == "completed", {"status": getattr(r, "status", None)}
         return _run(fn, _req_snapshot(actual_id, **kw))
 
     if feature == "json_schema":
-        kw = dict(max_output_tokens=_JSON_MAX_TOKENS, input=_SCHEMA_PROMPT,
+        kw = dict(max_output_tokens=output_budget(actual_id, _JSON_MAX_TOKENS), input=_SCHEMA_PROMPT,
                   text={"format": {"type": "json_schema", "name": "city_info",
                                    "schema": _JSON_SCHEMA, "strict": True}})
         def fn():
@@ -932,7 +934,7 @@ def probe_responses(client, actual_id: str, feature: str) -> ProbeOutcome:
 
     if feature == "strict_tool_use":
         kw = dict(
-            max_output_tokens=_MAX_TOKENS, input=_STRICT_TOOL_PROMPT,
+            max_output_tokens=output_budget(actual_id, _MAX_TOKENS), input=_STRICT_TOOL_PROMPT,
             tools=[{"type": "function", "name": "echo", "description": _ECHO_TOOL_DESC,
                     "parameters": _STRICT_SCHEMA, "strict": True}],
             tool_choice="required",

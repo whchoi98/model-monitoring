@@ -33,6 +33,9 @@ US와 in-region 8.8 / 44, 6.2 Sol은 2 / 10과 2.2 / 11. 활성 45채널, offer 
 v2.45.0: 사용자 요청(2026-11-25)으로 GPT 5.6 Sol, Terra, Luna 6채널(Global, us-east-1)과 openai-list:gpt-5.6-*를 되살렸다(ADR-040).
 값은 v2.42.x seed와 같고 2026-11-25 오퍼, OpenAI 문서로 다시 확인했다(5.6 Sol은 프로모션 단가 그대로 — 문서에 2026-11-30까지).
 운영에는 그 채널의 price_history 행이 남아 있어 seed는 새 환경에서만 쓰인다. 활성 51채널, offer FM 17개, openai-list 10개, 합계 61채널.
+v2.46.0: 사용자 요청(2026-12-02)으로 Amazon Ergo 1.0 2채널(Global, US)을 더했다(ADR-041). agreement offer가 없는 모델이라 Nova처럼
+AWS Price List에서 읽는다 — Global 1 / 3(APN2 …-global-standard), US 1.1 / 3.3(USE1 …-standard), 캐시 읽기 0.03 / 0.033,
+30분 캐시 쓰기 1.25 / 1.375. 활성 53채널, offer FM 17개, Price List 출처 3개, openai-list 10개, 합계 63채널.
 """
 
 import logging
@@ -45,7 +48,8 @@ from sqlalchemy import func, insert, select, text
 from models import PriceHistory
 from pricing_parsers import EXTRA_FIELDS
 from pricing_sources import (
-    ANTHROPIC_SOURCE_ID, EPOCH, NOVA_USAGETYPES, OPENAI_SOURCE_ID, PriceIdentity, offer_source_id, pricelist_source_id,
+    ANTHROPIC_SOURCE_ID, EPOCH, OPENAI_SOURCE_ID, PRICELIST_USAGETYPES, PriceIdentity, offer_source_id,
+    pricelist_source_id,
 )
 
 logger = logging.getLogger(__name__)
@@ -65,6 +69,9 @@ SEED_SOURCE_DATES: dict[str, date] = {
     offer_source_id("offer-gnqokrqqvdbgw"): date(2026, 11, 25),
     offer_source_id("offer-3dvyrx3okd4lq"): date(2026, 11, 25),
     offer_source_id("offer-bklbyf2ewuawu"): date(2026, 11, 25),
+    # Amazon Ergo 1.0 (v2.46.0) — 2026-12-02 Price List (Global은 APN2, US는 USE1 usagetype)
+    pricelist_source_id(PRICELIST_USAGETYPES["ergo-1.0:global"][0]): date(2026, 12, 2),
+    pricelist_source_id(PRICELIST_USAGETYPES["ergo-1.0:us"][0]): date(2026, 12, 2),
 }
 # backend 태스크 기동과 PricingSync 러너가 겹쳐도 같은 model_id를 두 번 seed하지 않는다(트랜잭션 잠금).
 # 잠금 전에 트랜잭션 한정 상한을 건다 — 잠금 대기나 느린 쿼리가 lifespan/러너를 붙잡지 않게.
@@ -116,11 +123,14 @@ def _openai_seed(fm: str, region: str, spec: tuple) -> tuple[str, tuple[float, f
     return mid, (r_in, r_out, src)
 
 
-# model_id → (input, output, source_id) — CP를 뺀 활성 44채널(v2.45.0, v2.44.0은 38, v2.43.0은 32)
+# model_id → (input, output, source_id) — CP를 뺀 활성 46채널(v2.46.0, v2.45.0은 44, v2.44.0은 38, v2.43.0은 32)
 SEED: dict[str, tuple[float, float, str]] = {
     **{_claude_channel_id(fm, ch): ((g_in, g_out) if ch == "global" else (r_in, r_out)) + (offer_source_id(o),)
        for fm, (o, g_in, g_out, r_in, r_out, channels) in _CLAUDE.items() for ch in channels},
-    "us.amazon.nova-2-lite-v1:0": (0.33, 2.75, pricelist_source_id(NOVA_USAGETYPES["nova-2-lite"][0])),
+    "us.amazon.nova-2-lite-v1:0": (0.33, 2.75, pricelist_source_id(PRICELIST_USAGETYPES["nova-2-lite"][0])),
+    # Amazon Ergo 1.0 (v2.46.0, 2026-12-02 Price List — 모델 카드와 같은 값): Global 1.00 / 3.00, US 1.10 / 3.30
+    "global.amazon.ergo-1.0": (1.0, 3.0, pricelist_source_id(PRICELIST_USAGETYPES["ergo-1.0:global"][0])),
+    "us.amazon.ergo-1.0": (1.1, 3.3, pricelist_source_id(PRICELIST_USAGETYPES["ergo-1.0:us"][0])),
     **dict(_openai_seed(fm, r, spec) for fm, spec in _OPENAI.items() for r in spec[5]),
 }
 
@@ -220,6 +230,11 @@ _OPENAI_LIST_EXTRA: dict[str, tuple] = {
 }
 # Nova 2.0 Lite — Price List USE1 cache read / cache write usagetype(1K tokens × 1000), 공식 캐시 쓰기는 $0
 _NOVA_CACHE: dict[str, tuple[float, float]] = {"us.amazon.nova-2-lite-v1:0": (0.0825, 0.0)}
+# Ergo 1.0 — Price List cache read / 30분 cache write usagetype(1K tokens × 1000), 2026-12-02
+_ERGO_CACHE: dict[str, tuple[float, float]] = {
+    "global.amazon.ergo-1.0": (0.03, 1.25),
+    "us.amazon.ergo-1.0": (0.033, 1.375),
+}
 
 
 def _extra(names: tuple[str, ...], values) -> dict[str, float | None]:
@@ -238,12 +253,12 @@ def _openai_channel_id(fm: str, region: str) -> str:
     return f"openai:{region}:{region}.{fm}" if region in ("global", "us") else f"openai:{region}:{fm}"
 
 
-# model_id → 확장 필드 — CP와 OpenAI 공식 가격을 뺀 활성 44채널(SEED와 같은 키)
+# model_id → 확장 필드 — CP와 OpenAI 공식 가격을 뺀 활성 46채널(SEED와 같은 키)
 _SEED_EXTRA: dict[str, dict[str, float | None]] = {
     **{_claude_channel_id(fm, ch): {**_extra(_CACHE_FIELDS, g if ch == "global" else r),
                                     **_long_extra(_CLAUDE_LONG.get(fm, (None, None))[0 if ch == "global" else 1])}
        for fm, (g, r) in _CLAUDE_CACHE.items() for ch in _CLAUDE[fm][5]},
-    **{mid: _extra(("cache_read", "cache_write"), v) for mid, v in _NOVA_CACHE.items()},
+    **{mid: _extra(("cache_read", "cache_write"), v) for mid, v in {**_NOVA_CACHE, **_ERGO_CACHE}.items()},
     **{_openai_channel_id(fm, region): _extra(_GPT_FIELDS, global_ if region == "global" else standard)
        for fm, (standard, global_) in _OPENAI_EXTRA.items() for region in _OPENAI[fm][5]},
 }

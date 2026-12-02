@@ -128,6 +128,22 @@ describe("modelLinks — 문서·대시보드 링크", () => {
     expect(urls).toContain("region=ap-northeast-2");
     expect(urls).toContain("docs.claude.com");
   });
+  test("Amazon Ergo 1.0(v2.46.0)은 프로파일 리전의 엔드포인트와 콘솔, AWS 모델 카드 링크", () => {
+    const global = channelOf("global.amazon.ergo-1.0");
+    expect([global.type, global.badge, global.endpoint]).toEqual(["bedrock", "Global", "https://bedrock-runtime.ap-northeast-2.amazonaws.com"]);
+    const us = channelOf("us.amazon.ergo-1.0");
+    expect([us.type, us.badge, us.endpoint]).toEqual(["bedrock", "US", "https://bedrock-runtime.us-east-1.amazonaws.com"]);
+    expect(nativeId("global.amazon.ergo-1.0")).toBe("global.amazon.ergo-1.0");
+    const card = "https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html";
+    const links = modelLinks("us.amazon.ergo-1.0", "Bedrock Ergo 1.0 (US)");
+    expect(links.find((link) => link.url === card)?.label).toBe("Amazon Ergo 1.0 모델 카드");
+    expect(links.some((link) => link.url.includes("region=us-east-1"))).toBe(true);
+    expect(modelLinks("global.amazon.ergo-1.0", "Bedrock Ergo 1.0 (Global)", "en").find((link) => link.url === card)?.label)
+      .toBe("Amazon Ergo 1.0 model card");
+    // Ergo는 Nova 문서와 Anthropic 문서로 가지 않고, Nova는 Ergo 모델 카드로 가지 않는다
+    expect(links.some((link) => link.url.includes("/nova/") || link.url.includes("claude.com"))).toBe(false);
+    expect(modelLinks("us.amazon.nova-2-lite-v1:0", "Bedrock Nova 2.0 Lite (US)").some((link) => link.url === card)).toBe(false);
+  });
   test("Anthropic CP는 Anthropic 문서 링크", () => {
     const urls = modelLinks("anthropic:claude-sonnet-5", "Anthropic Claude Sonnet 5 (US)").map((l) => l.url).join(" ");
     expect(urls).toContain("docs.claude.com");

@@ -99,7 +99,7 @@ include a UTC offset.
   "last_completed_time": "2026-09-22T12:02:00Z",
   "next_run_time": "2026-09-22T12:05:00Z",
   "interval_seconds": 300,
-  "expected_model_count": 51,
+  "expected_model_count": 53,
   "category_count": 6,
   "category_interval_seconds": 1800,
   "channel_intervals": { "anthropic": 300 },
@@ -215,6 +215,9 @@ matches the dashboard scope. Zero probes means no observations, not 100% success
 | `repeat_count` | `1` | 1–50 |
 
 Out-of-range values → `422`. Defaults and limits come from `ProbeRunRequest` in `backend/schemas.py`.
+For Amazon Ergo 1.0 the prober raises the output limit it sends to at least 4096 tokens, because the model always reasons
+before it answers and the reasoning tokens count against the limit, and it computes TPS as output tokens divided by total
+response time. Auto probes and Comparison Lab go through the same prober path (v2.46.0, ADR-041).
 
 **Response:** Server-Sent Events stream (`start` with `run_id` / `ttft` / `token` / `result` / `error` / `complete`).
 The run and its results are stored as a manual run (`is_auto = 0`).
@@ -371,8 +374,11 @@ superseded). The time before the first PricingSync run is priced with the seed (
 1970-01-01): price changes made before v2.30.0 are not reconstructed, and the 11 channels whose code price was wrong (Bedrock
 Claude US, Nova 2.0 Lite) are corrected for all history. Response shapes are unchanged. The cache and long-context prices added
 in v2.31.0 are display-only and never enter `row_cost`, and the `openai-list:<family_key>` channels have no probe rows. The
-channel-compare `channel` is `Anthropic (CP on AWS)`, `Bedrock Global`, `Bedrock US`, `Bedrock Nova`, `Bedrock <aws-region>`
+channel-compare `channel` is `Anthropic (CP on AWS)`, `Bedrock Global`, `Bedrock US`, `Bedrock Amazon`, `Bedrock <aws-region>`
 (`bedrock:<region>:<fm-id>` keys, `Bedrock ap-northeast-2` since v2.32.0; a malformed key is `Other`) or `OpenAI`.
+`Bedrock Amazon` holds the Amazon models, Nova 2.0 Lite and Ergo 1.0 (`us.amazon.*` and `global.amazon.*` ids). It was
+`Bedrock Nova` until v2.45.x (v2.46.0, ADR-041). The channel is derived from `model_id` at query time, so stored rows are
+unchanged and Nova's past cost shows under the new name.
 
 `window` is an integer with `m`, `h` or `d` (a value without a unit reads as 24 hours). Summary, channel-compare and trend
 accept at most `30d`, the longest the Cost page offers. A longer window, one of 0 or less (`0h`, `-5d`) or an unreadable one
@@ -414,7 +420,7 @@ included. Costs use input and output only: the cache and long-context prices and
 The PricingSync task (`python -m pricing_sync_runner --once`, every 12 hours) refreshes them from four official sources: the
 Bedrock agreement-offer rate card (`ListFoundationModelAgreementOffers`, Bedrock Claude 16 + OpenAI 27 channels, 17 FMs since v2.45.0 — OpenAI 21 and 14 FMs in v2.44.0, OpenAI 15 and 12 FMs in v2.43.0, Claude 18, OpenAI 22 and 17 FMs in v2.42.0, Claude 20 and 18 FMs in v2.41.0, Claude 18 and 17 FMs in v2.39.0, Claude 26, OpenAI 23 and 22 FMs in v2.38.0, OpenAI 28 and 21 FMs in v2.33.0; the two Seoul
 in-region Claude channels read the `APN2_*_standard` dimensions, v2.32.0), the AWS Price
-List API (`GetProducts`, Nova 2.0 Lite), Anthropic's `https://platform.claude.com/docs/en/about-claude/pricing.md` (Claude
+List API (`GetProducts`, Nova 2.0 Lite and, since v2.46.0, Ergo 1.0 Global and US, which has no agreement offer, ADR-041), Anthropic's `https://platform.claude.com/docs/en/about-claude/pricing.md` (Claude
 Platform on AWS 7 channels since v2.43.0, 9 in v2.41.0, 8 in v2.39.0) and OpenAI's `https://developers.openai.com/api/docs/pricing.md` (the OpenAI official price of the 10
 active OpenAI families since v2.45.0 — 7 in v2.44.0, 5 in v2.43.0, 9 before — stored as the display-only channels `openai-list:<family_key>`, v2.31.0). A change of more than 50% on
 any price field (the boundary itself is applied) is stored as `pending_review` and waits for admin approval (see Admin below); a
@@ -482,21 +488,25 @@ Current price table. The backend keeps a 60 s in-process cache per task (no `lan
 }
 ```
 
-- `families` come in display order: provider Anthropic Claude → OpenAI → Amazon Nova (`pricing_sources.PROVIDER_ORDER`, v2.31.0;
-  v2.30.0 put Amazon Nova second), then the family order of `frontend/src/lib/sortModels.ts` `FAMILY_ORDER`, mirrored and pinned
+- `families` come in display order: provider Anthropic Claude → OpenAI → Amazon (`pricing_sources.PROVIDER_ORDER`, v2.31.0;
+  v2.30.0 put Amazon Nova second; the `amazon` provider holds Nova 2.0 Lite and, since v2.46.0, Ergo 1.0, and its table is titled
+  Amazon instead of Amazon Nova, ADR-041), then the family order of `frontend/src/lib/sortModels.ts` `FAMILY_ORDER`, mirrored and pinned
   by `pricing_sources.FAMILY_ORDER`. Clients render that order and the footnote numbers as sent; they never re-sort or renumber.
 - `tiers` always has five keys in this order: `cp`, `openai_list`, `global`, `us` (an object or `null`) and `in_region` (always an
   array whose elements add `regions` and group the regions whose nine price values, verification and pending values are all
   equal, sorted by region name). `cp` is set only for Claude families and `openai_list` only for OpenAI families (v2.31.0).
   Since v2.32.0 the first Claude `in_region` elements exist: Claude Opus 5 and Claude Sonnet 5 have `regions: ["ap-northeast-2"]`
   (the Seoul in-region channels `bedrock:ap-northeast-2:anthropic.claude-*`, priced from the offer's `APN2_*_standard` dimensions).
+  Ergo 1.0 (provider `amazon`, `family_key` `ergo-1.0`, v2.46.0) has the `global` and `us` tiers, read from the AWS Price List:
+  Global 1 / 3 with cache read 0.03 and 30-minute cache write 1.25, US 1.1 / 3.3 with cache read 0.033 and 30-minute cache
+  write 1.375 (USD per 1M tokens). Its `cp` and `openai_list` are `null` and `in_region` is empty.
 - Every cell (single tier or `in_region` element) has `input`, `output`, `cache_read`, `cache_write`, `cache_write_1h` and `long`.
   `cache_read` is the cache hit (cached input) price; `cache_write` is the Claude 5-minute cache write, the OpenAI "cache writes"
-  price or the Nova cache write; `cache_write_1h` is the Claude 1-hour cache write. Each is `null` when the source has no such
+  price, the Nova cache write or the Ergo 30-minute cache write (v2.46.0); `cache_write_1h` is the Claude 1-hour cache write. Each is `null` when the source has no such
   price. `long` is `{input, output, cache_read, cache_write}` (the last two may be `null`) with the long-context prices, which
   apply to GPT requests above OpenAI's short-context limit and, since v2.33.0, to Claude Haiku 5.5
   prompts over 100K tokens (5x the standard price: Global and CP 0.5 / 2.5, US 0.55 / 2.75), when both long input and output are
-  known, else `null` (always `null` for the other Claude families and Nova). Cache and long-context prices are display-only.
+  known, else `null` (always `null` for the other Claude families, Nova and Ergo). Cache and long-context prices are display-only.
 - Prices are JSON numbers with at most 6 decimals and no trailing zeros (`4`, `4.4`, `0.11`, `0.0825`). A cache or long-context
   price can be `0` (the Nova cache write); input and output are always above 0.
 - `verification` per cell: `verified` (observed by the latest finished run, whatever its status), `stale` (last observed
@@ -532,7 +542,7 @@ Current price table. The backend keeps a 60 s in-process cache per task (no `lan
   to 24 in v2.33.0 (21 agreement offers: Claude Haiku 5.5 `offer-u3aih6zr7uw5u`; Sonnet 5.5 US reuses the Sonnet 5.5 offer), and to 25
   in v2.38.0 (22 agreement offers: GPT-6.1 Terra `offer-34pzbdgg26ley`), then to 20 in v2.39.0 (17 agreement offers: the Claude Opus 4.7,
   Opus 4.6, Sonnet 4.6, Haiku 4.5 and GPT 5.4 offers are no longer cited, ADR-034), to 21 in v2.41.0 (18 agreement offers: Claude
-  Fable 5.2 `offer-agsprgw6z3dg6`, ADR-036), back to 20 in v2.42.0 (17 agreement offers: the Claude Fable 5 offer `offer-vk3fuman5qwzy` is no longer cited, ADR-037), and to 15 in v2.43.0 (12 agreement offers: the Claude Opus 4.8, GPT 5.5 and GPT 5.6 Sol, Terra, Luna offers are no longer cited, and with the GPT-5.6 Sol promotion note gone the OpenAI doc is cited by the five OpenAI official price cells only, ADR-038), and to 17 in v2.44.0 (14 agreement offers: GPT-6.2 Astra `offer-i5wczxyjg7weu` and GPT-6.2 Sol `offer-7vsvjk6xmsl7c`; the OpenAI doc is cited by seven OpenAI official price cells, ADR-039), and to 20 in v2.45.0 (17 agreement offers: GPT 5.6 Sol `offer-gnqokrqqvdbgw`, GPT 5.6 Terra `offer-3dvyrx3okd4lq` and GPT 5.6 Luna `offer-bklbyf2ewuawu` are cited again; the OpenAI doc is cited by ten OpenAI official price cells and the GPT-5.6 Sol promotion note, ADR-040). Since v2.38.0 every OpenAI `in_region` tier has the
+  Fable 5.2 `offer-agsprgw6z3dg6`, ADR-036), back to 20 in v2.42.0 (17 agreement offers: the Claude Fable 5 offer `offer-vk3fuman5qwzy` is no longer cited, ADR-037), and to 15 in v2.43.0 (12 agreement offers: the Claude Opus 4.8, GPT 5.5 and GPT 5.6 Sol, Terra, Luna offers are no longer cited, and with the GPT-5.6 Sol promotion note gone the OpenAI doc is cited by the five OpenAI official price cells only, ADR-038), and to 17 in v2.44.0 (14 agreement offers: GPT-6.2 Astra `offer-i5wczxyjg7weu` and GPT-6.2 Sol `offer-7vsvjk6xmsl7c`; the OpenAI doc is cited by seven OpenAI official price cells, ADR-039), and to 20 in v2.45.0 (17 agreement offers: GPT 5.6 Sol `offer-gnqokrqqvdbgw`, GPT 5.6 Terra `offer-3dvyrx3okd4lq` and GPT 5.6 Luna `offer-bklbyf2ewuawu` are cited again; the OpenAI doc is cited by ten OpenAI official price cells and the GPT-5.6 Sol promotion note, ADR-040), and to 22 in v2.46.0 (17 agreement offers and 3 Price List usage types: Ergo 1.0 adds `pricelist:APN2-amazon.ergo-1.0-mantle-input-tokens-global-standard` and `pricelist:USE1-amazon.ergo-1.0-mantle-input-tokens-standard`, ADR-041). Since v2.38.0 every OpenAI `in_region` tier has the
   single region `["us-east-1"]` (Mantle in-region consolidated, ADR-033). The reference numbers are
   exactly the numbers used in cell `footnotes` plus the note references, 1..N without gaps. Fields: `n` (1-based, in order of first
   citation, then the notes whose `source` is `manual_note`), `id` (`offer:<offerId>`, `pricelist:<usagetype>`,
@@ -542,13 +552,13 @@ Current price table. The backend keeps a 60 s in-process cache per task (no `lan
   API pricing (Standard)" / "OpenAI API 요금 (Standard)"; a `manual_note` title names the family, e.g. "<family> promotion
   (manual note, <basis>)"), `url`, `as_of` (UTC date of the latest observation of that source; before any sync observes it, the
   source's seed check date from `pricing_seed.SEED_SOURCE_DATES` (2026-09-30 for the v2.32.0 Claude Sonnet 5.5 and GPT-6.1 Sol
-  offers, 2026-10-07 for the v2.33.0 Claude Haiku 5.5 offer, 2026-10-27 for the v2.38.0 GPT-6.1 Terra offer, 2026-11-09 for the v2.41.0 Claude Fable 5.2 offer, 2026-11-17 for the v2.44.0 GPT-6.2 Astra and GPT-6.2 Sol offers, 2026-11-25 for the three GPT 5.6 offers read again for v2.45.0), else the default seed date 2026-09-27; `null` for `manual_note`, which also has `url: null`). The official pricing pages are links, not references: the screen's top
+  offers, 2026-10-07 for the v2.33.0 Claude Haiku 5.5 offer, 2026-10-27 for the v2.38.0 GPT-6.1 Terra offer, 2026-11-09 for the v2.41.0 Claude Fable 5.2 offer, 2026-11-17 for the v2.44.0 GPT-6.2 Astra and GPT-6.2 Sol offers, 2026-11-25 for the three GPT 5.6 offers read again for v2.45.0, 2026-12-02 for the two v2.46.0 Ergo 1.0 Price List usage types), else the default seed date 2026-09-27; `null` for `manual_note`, which also has `url: null`). The official pricing pages are links, not references: the screen's top
   box and the Markdown export header carry them.
 - Active channels are the backend's `AVAILABLE_MODELS` plus Claude Platform on AWS model ids observed in `price_history` in the
   last 30 days (so the table stays full when CP discovery failed at startup), minus hidden labels, plus one display-only
   `openai-list:<family_key>` channel per active OpenAI family (8 in v2.31.0, 9 since v2.32.0 with `openai-list:gpt-6.1-sol`, 10 since
-  v2.38.0 with `openai-list:gpt-6.1-terra`, 9 since v2.39.0 without `openai-list:gpt-5.4`, 5 since v2.43.0 without `openai-list:gpt-5.6-*` and `openai-list:gpt-5.5`, 7 since v2.44.0 with `openai-list:gpt-6.2-astra` and `openai-list:gpt-6.2-sol`, 10 since v2.45.0 with `openai-list:gpt-5.6-sol`, `openai-list:gpt-5.6-terra` and `openai-list:gpt-5.6-luna` again): 51 + 10 = 61 in production (v2.45.0; 45 + 7 = 52 in v2.44.0, 39 + 5 = 44 in v2.43.0, 49 + 9 = 58 in v2.42.0,
-  52 + 9 = 61 in v2.41.0, 49 + 9 = 58 in v2.39.0, 61 + 10 = 71 in v2.38.0, 66 + 9 = 75 in v2.33.0, 62 + 9 = 71 in v2.32.0). `families` has 18 entries and `models` 51 since v2.45.0 (15 and 45 in v2.44.0, 13 and 39 in v2.43.0, 18 and 49 in v2.42.0, 19 and 52 in v2.41.0, 18 and 49 in v2.39.0).
+  v2.38.0 with `openai-list:gpt-6.1-terra`, 9 since v2.39.0 without `openai-list:gpt-5.4`, 5 since v2.43.0 without `openai-list:gpt-5.6-*` and `openai-list:gpt-5.5`, 7 since v2.44.0 with `openai-list:gpt-6.2-astra` and `openai-list:gpt-6.2-sol`, 10 since v2.45.0 with `openai-list:gpt-5.6-sol`, `openai-list:gpt-5.6-terra` and `openai-list:gpt-5.6-luna` again): 53 + 10 = 63 since v2.46.0 (51 + 10 = 61 in v2.45.0, 45 + 7 = 52 in v2.44.0, 39 + 5 = 44 in v2.43.0, 49 + 9 = 58 in v2.42.0,
+  52 + 9 = 61 in v2.41.0, 49 + 9 = 58 in v2.39.0, 61 + 10 = 71 in v2.38.0, 66 + 9 = 75 in v2.33.0, 62 + 9 = 71 in v2.32.0). `families` has 19 entries and `models` 53 since v2.46.0 (18 and 51 in v2.45.0, 15 and 45 in v2.44.0, 13 and 39 in v2.43.0, 18 and 49 in v2.42.0, 19 and 52 in v2.41.0, 18 and 49 in v2.39.0).
 - **`changes` (v2.40.0, ADR-035)** — what changed in the table since the previous price sync. Every finished sync run stores what
   this endpoint showed at its end (`price_sync_runs.summary.snapshot`: per active channel the nine shown prices, the pending-review
   fields that differ from them, and the run's channel result). `changes` compares the latest `completed` or `partial` run that has a
@@ -574,7 +584,7 @@ pricing](https://aws.amazon.com/bedrock/pricing/), [Anthropic pricing](https://p
 요금](…), [OpenAI 요금](…)`. Then one table per provider with that provider's own columns: Anthropic Claude
 `model | Claude Platform on AWS | AWS Bedrock - Global CRIS | AWS Bedrock - US CRIS | AWS Bedrock - In Region` (the In Region column
 carries the Seoul Opus 5 and Sonnet 5 cells since v2.32.0), OpenAI `model | OpenAI official price | AWS Bedrock - Global CRIS |
-AWS Bedrock - US CRIS | AWS Bedrock - In Region` (KO "OpenAI 공식 가격"), Amazon Nova `model | AWS Bedrock - Global CRIS |
+AWS Bedrock - US CRIS | AWS Bedrock - In Region` (KO "OpenAI 공식 가격"), Amazon (Amazon Nova until v2.45.x) `model | AWS Bedrock - Global CRIS |
 AWS Bedrock - US CRIS | AWS Bedrock - In Region` (no blank column). A cell is the price pair, regions and badges with `[^n]`
 footnotes (a pending value lists only what changes, as the screen badge does: the pair when input or output changes, then the
 changed cache prices and the long-context line, e.g. `4 / 20 (Pending review cache read 0.3)`; when the first changed cache price is
@@ -609,6 +619,9 @@ in `MANTLE_ANTHROPIC_REGION`, chat_completions, responses). The in-code fallback
 is absent, but CDK injects `us-east-1` explicitly for the backend and every scheduler task (2026-09-05 decision —
 `ap-northeast-1` serves only Opus 4.8 on `/anthropic`), so the deployed `messages_mantle` surface and the Claude API
 Features Mantle column both probe `us-east-1`.
+Amazon Ergo 1.0 (v2.46.0, ADR-041) runs on three surfaces, `converse`, `chat_completions` and `responses`: 32 probed cells per
+channel (10 + 11 + 11). The two OpenAI-compatible surfaces go to `bedrock-runtime.<region>.amazonaws.com/openai/v1` in the
+region that calls the profile (ap-northeast-2 for Global, us-east-1 for US) with the `OPENAI_API_KEY` bearer.
 
 ### GET /api/parity/latest
 Latest completed run: `run` (id, started/finished, totals, running flag) + slim `results`
@@ -690,7 +703,7 @@ that was run (moved byte for byte from the v2.39.0 frontend `codeExamples`). No 
 ```json
 {
   "run": {"id": 12, "started_at": "2026-11-05T18:00:01Z", "finished_at": "2026-11-05T18:01:48Z",
-          "totals": {"passed": 83, "failed": 1, "skipped": 1}},
+          "totals": {"passed": 89, "failed": 1, "skipped": 1}},
   "running": false,
   "previous_run_id": 11,
   "changes": [{"model_id": "global.anthropic.claude-opus-5", "model_name": "Bedrock Claude Opus 5 (Global)",
@@ -707,7 +720,7 @@ that was run (moved byte for byte from the v2.39.0 frontend `codeExamples`). No 
 ```
 
 - `models` = `prober.AVAILABLE_MODELS` without the hidden labels (`visibility`), in catalog order; `api_id` ∈ `converse`,
-  `invoke_model`, `messages`, `responses` (Bedrock Claude 3, Nova 1, Claude Platform on AWS 1, OpenAI 1 — 83 for the 51 active channels since v2.45.0, 77 for 45 in v2.44.0, 71 for 39 in v2.43.0, 85 for 49 in v2.42.0, 92 for 52 in v2.41.0, 85 for 49 in v2.40.0).
+  `invoke_model`, `messages`, `responses` (Bedrock Claude 3, Nova 1, Ergo 1.0 3 (`converse`, `invoke_model` and `responses`, v2.46.0), Claude Platform on AWS 1, OpenAI 1 — 89 for the 53 active channels since v2.46.0, 83 for 51 in v2.45.0, 77 for 45 in v2.44.0, 71 for 39 in v2.43.0, 85 for 49 in v2.42.0, 92 for 52 in v2.41.0, 85 for 49 in v2.40.0).
 - `result` is the same `(model_id, api_id)` cell of the latest **completed** run, `null` before it was verified. `status` ∈ `passed`
   (exit 0 with output), `failed` (no output — "출력 없음", an exception — the first line of `error_message` is the exception line and
   the rest the stderr tail, or "시간 초과 90초"), `skipped` (the reason: "자격 증명 미주입: <env>", "알 수 없는 플레이스홀더",
