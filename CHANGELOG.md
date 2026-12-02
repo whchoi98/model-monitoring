@@ -44,8 +44,8 @@
 - 배포 뒤 확인할 것: 패리티와 모델 탐색의 OpenAI 호환 호출은 운영 `OPENAI_API_KEY`(Bedrock 장기 키)를 쓰는데, 이 키로는 Ergo를 호출해 보지 않았다. 계정의 Bedrock API 키 사용자 하나는 `AmazonBedrockLimitedAccess`와 `AmazonBedrockMarketplaceAccess`를 갖고 있고 모델을 제한하지 않는다(2026-12-02 읽기 전용 확인). 첫 ParityRun의 Ergo `chat_completions`, `responses` 셀과 첫 ExplorerVerify 런의 Responses 예제를 본다.
 
 ### Docs
-- ADR-041 (Amazon Ergo 1.0 and the Amazon group); counts and channels in CLAUDE.md, module notes, README, architecture, API reference, onboarding and the runbooks; the README architecture diagram and infographic rebuilt for 53 channels and 19 families. The README screenshots are not retaken: production has no Ergo rows before the deploy.
-- ADR-041(Amazon Ergo 1.0과 Amazon 묶음). CLAUDE.md, 모듈 노트, README, architecture, API reference, onboarding, 런북의 수치와 채널. README 구성도와 인포그래픽을 53채널, 패밀리 19개로 다시 만들었다. README 스크린샷은 다시 찍지 않았다. 배포 전 운영에는 Ergo 행이 없다.
+- ADR-041 (Amazon Ergo 1.0 and the Amazon group); counts and channels in CLAUDE.md, module notes, README, architecture, API reference, onboarding and the runbooks; the README architecture diagram and infographic rebuilt for 53 channels and 19 families. The README screenshots (`docs/images/ui/`, nine views in English and Korean, 18 files) were retaken from production after the deploy, on 2026-12-02 (v2.46.0, 53 channels); before the deploy production had no Ergo rows.
+- ADR-041(Amazon Ergo 1.0과 Amazon 묶음). CLAUDE.md, 모듈 노트, README, architecture, API reference, onboarding, 런북의 수치와 채널. README 구성도와 인포그래픽을 53채널, 패밀리 19개로 다시 만들었다. README 스크린샷(`docs/images/ui/`, 아홉 화면의 영어와 한국어, 18개 파일)은 배포 뒤 2026-12-02에 운영 화면에서 다시 찍었다(v2.46.0, 53채널). 배포 전 운영에는 Ergo 행이 없었다.
 
 ## v2.45.0 — 2026-11-25
 
