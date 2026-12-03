@@ -154,6 +154,21 @@ export class AppServicesStack extends cdk.Stack {
       { parameterName: "/bedrock-monitor/openai-1p-api-key" },
     );
 
+    // Amazon Ergo 1.0 전용 AWS access key (v2.46.1, ADR-042) - Ergo 호출만 다른 AWS 계정의 키로 서명한다.
+    // 두 SecureString은 CDK 밖에서 미리 만든다. 없으면 ECS가 secret을 풀지 못해 태스크가 뜨지 않으므로
+    // 배포 전에 두 파라미터가 있는지 확인한다 (docs/runbooks/deploy.md). 전용 키가 없는 계정은 두 값을 "disabled"로 둔다.
+    // scheduler-stack.ts buildTaskDef와 같은 이름이다.
+    const ergoAccessKeyIdParam = ssm.StringParameter.fromSecureStringParameterAttributes(
+      this,
+      "ErgoAwsAccessKeyIdParam",
+      { parameterName: "/bedrock-monitor/ergo-aws-access-key-id" },
+    );
+    const ergoSecretAccessKeyParam = ssm.StringParameter.fromSecureStringParameterAttributes(
+      this,
+      "ErgoAwsSecretAccessKeyParam",
+      { parameterName: "/bedrock-monitor/ergo-aws-secret-access-key" },
+    );
+
     const backendSecrets: Record<string, ecs.Secret> = {
       // DATABASE_URL은 backend/database.py가 DB_USER/PASSWORD/HOST/PORT/NAME 으로 직접 조립한다.
       DB_USER: ecs.Secret.fromSecretsManager(props.dbSecret, "username"),
@@ -167,6 +182,9 @@ export class AppServicesStack extends cdk.Stack {
       ANTHROPIC_API_KEY: ecs.Secret.fromSsmParameter(anthropicApiKeyParam),
       ANTHROPIC_WORKSPACE_ID: ecs.Secret.fromSsmParameter(anthropicWorkspaceIdParam),
       OPENAI_API_KEY: ecs.Secret.fromSsmParameter(openaiApiKeyParam),
+      // 이름이 AWS_로 시작하지 않는다 - boto3가 스스로 읽지 않고 backend/bedrock_credentials.py가 Ergo 호출에만 쓴다.
+      ERGO_AWS_ACCESS_KEY_ID: ecs.Secret.fromSsmParameter(ergoAccessKeyIdParam),
+      ERGO_AWS_SECRET_ACCESS_KEY: ecs.Secret.fromSsmParameter(ergoSecretAccessKeyParam),
       ...(ENABLE_OPENAI_1P ? { OPENAI_1P_API_KEY: ecs.Secret.fromSsmParameter(openai1pApiKeyParam) } : {}),
     };
 

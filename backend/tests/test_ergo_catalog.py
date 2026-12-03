@@ -179,7 +179,7 @@ def test_comparison_lab_applies_the_same_floor(monkeypatch):
     monkeypatch.setattr(prober.time, "monotonic", clock)
     client = _ErgoStream(clock)
     regions: list[str] = []
-    monkeypatch.setattr(prober, "_get_bedrock_client", lambda region: regions.append(region) or client)
+    monkeypatch.setattr(prober, "_get_bedrock_client", lambda region, model_id=None: regions.append(region) or client)
 
     prober._compare_single_model(E_US, "hi", 512, 0.1, Queue())
 
@@ -555,7 +555,7 @@ def test_parity_execute_keeps_the_other_routes(monkeypatch):
     seen: list[tuple] = []
     monkeypatch.setenv("OPENAI_GLOBAL_BASE_URL", "https://bedrock-runtime.ap-northeast-2.amazonaws.com/openai/v1")
     monkeypatch.setenv("OPENAI_API_KEY", "ABSK-fake")
-    monkeypatch.setattr(prober, "_get_bedrock_client", lambda region: regions.append(region) or "bedrock")
+    monkeypatch.setattr(prober, "_get_bedrock_client", lambda region, model_id=None: regions.append(region) or "bedrock")
     monkeypatch.setattr(runner, "_parity_openai_client", lambda base_url: urls.append(base_url) or "openai")
     for attr in ("probe_converse", "probe_responses"):
         monkeypatch.setattr(runner, attr, lambda client, mid, feature: seen.append((client, mid)) or ProbeOutcome("supported"))

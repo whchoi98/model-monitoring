@@ -134,7 +134,7 @@ def test_cris_probe_model_id_is_unchanged(db):
 def test_comparison_lab_uses_key_region_and_stripped_fm_id(monkeypatch):
     client = _RecordingBedrockClient()
     regions: list[str] = []
-    monkeypatch.setattr(prober, "_get_bedrock_client", lambda region: regions.append(region) or client)
+    monkeypatch.setattr(prober, "_get_bedrock_client", lambda region, model_id=None: regions.append(region) or client)
 
     prober._compare_single_model(_SONNET5_SEOUL, "hi", 64, 0.1, Queue())
 
@@ -151,7 +151,7 @@ def test_parity_execute_uses_key_region_and_stripped_fm_id(monkeypatch, surface,
     sentinel = object()
     regions: list[str] = []
     seen: list[tuple] = []
-    monkeypatch.setattr(prober, "_get_bedrock_client", lambda region: regions.append(region) or sentinel)
+    monkeypatch.setattr(prober, "_get_bedrock_client", lambda region, model_id=None: regions.append(region) or sentinel)
     monkeypatch.setattr(runner, probe_attr,
                         lambda client, model_id, feature: seen.append((client, model_id, feature))
                         or ProbeOutcome("supported"))

@@ -21,6 +21,7 @@ import boto3
 from botocore.exceptions import ClientError
 from sqlalchemy.orm import Session
 
+import bedrock_credentials
 from models import ProbeResult, ProbeRun
 from stream_watchdog import CallWatchdog
 
@@ -653,11 +654,26 @@ def _get_region_for_model(model_id: str) -> str:
     return _bedrock_target(model_id)[0]
 
 
-def _get_bedrock_client(region_name: str = "us-east-1"):
-    """Return a cached boto3 bedrock-runtime client for the given region."""
-    if region_name not in _client_cache:
-        _client_cache[region_name] = boto3.client("bedrock-runtime", region_name=region_name)
-    return _client_cache[region_name]
+def _get_bedrock_client(region_name: str = "us-east-1", model_id: str | None = None):
+    """Return a cached boto3 bedrock-runtime client for the given region.
+
+    A model with a dedicated access key (bedrock_credentials — Amazon Ergo 1.0, v2.46.1, ADR-042) gets its own client
+    signed with that key; every other model, and every model when the key is not in the environment, shares the
+    region's default-credentials client. Callers pass the channel key so the choice is made in one place. This never
+    raises for a model id (the automatic cycle calls it in its submit loop).
+    """
+    key = bedrock_credentials.dedicated_key(model_id)
+    cache_key = region_name if key is None else f"{region_name}#{key.name}"
+    if cache_key not in _client_cache:
+        if key is None:
+            _client_cache[cache_key] = boto3.client("bedrock-runtime", region_name=region_name)
+        else:
+            _client_cache[cache_key] = boto3.client(
+                "bedrock-runtime", region_name=region_name,
+                aws_access_key_id=key.access_key_id, aws_secret_access_key=key.secret_access_key,
+            )
+            logger.info("Bedrock client %s: dedicated %s access key ending in %s", region_name, key.name, key.tail)
+    return _client_cache[cache_key]
 
 
 # Retry — Anthropic 529 overloaded_error / Bedrock ThrottlingException 등 vendor 일시 부하.
@@ -1144,7 +1160,7 @@ def stream_probe_events(
             futures = []
             for model_id in model_ids:
                 model_name = AVAILABLE_MODELS.get(model_id, model_id)
-                client = _get_bedrock_client(_get_region_for_model(model_id))
+                client = _get_bedrock_client(_get_region_for_model(model_id), model_id)
                 for iteration in range(1, repeat_count + 1):
                     thread_db = SessionLocal()
                     future = executor.submit(
@@ -1288,7 +1304,7 @@ def _compare_single_model(
                             input_tokens, output_tokens, _stop = rest
                 else:
                     region, bedrock_model_id = _bedrock_target(model_id)  # in-region 키 → (리전, FM id), v2.32.0
-                    client = _get_bedrock_client(region)
+                    client = _get_bedrock_client(region, model_id)
                     cfg: dict = {"maxTokens": _output_budget(model_id, max_tokens)}  # 추론 우선 모델은 하한 (v2.46.0)
                     if not _is_reasoning_model(model_id):
                         cfg["temperature"] = temperature
