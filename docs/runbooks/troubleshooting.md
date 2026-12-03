@@ -688,3 +688,41 @@ aws logs tail /ecs/gptbench --since 2h --region $REGION \
 
 운영 키로 Ergo를 호출한 기록은 2026-12-02 현재 없다(단기 토큰으로만 확인). 배포 뒤 첫 ParityRun과 ExplorerVerify 런의 결과가 첫 확인이다
 (`deploy.md` §5-18의 5번, 6번).
+
+v2.46.1부터 전용 키가 주입된 환경에서는 Ergo의 OpenAI 호환 호출이 `OPENAI_API_KEY`가 아니라 전용 키로 서명한 단기 bearer를 쓴다.
+위 표의 `OPENAI_API_KEY` 행을 보기 전에 아래 절을 먼저 본다.
+
+## Amazon Ergo 1.0 전용 키: Ergo 두 채널만 오류 (v2.46.1, ADR-042)
+
+**배경**: v2.46.1부터 Ergo 호출은 SSM `/bedrock-monitor/ergo-aws-access-key-id`, `/bedrock-monitor/ergo-aws-secret-access-key`의
+access key로 서명한다(다른 AWS 계정의 Ergo 전용 IAM 사용자). 다른 52채널은 태스크 역할 그대로다. 전용 키 호출이 실패해도 태스크 역할로
+되돌아가지 않으므로, 키 문제는 Ergo 오류 행으로 그대로 보인다. 어느 모델이 전용 키를 쓰는지는 `backend/bedrock_credentials.py` 한 곳에 있다.
+
+### 증상과 조치
+
+| 증상 | 원인 | 조치 |
+|------|------|------|
+| Ergo 두 행만 `UnrecognizedClientException`("The security token included in the request is invalid") | access key id가 틀렸거나 그 키가 지워졌거나 비활성이다 | 전용 키 계정에서 `aws iam list-access-keys --user-name bedrock-monitor-ergo`로 상태를 보고, `deploy.md` §4-0.7의 2번으로 새 키를 넣은 뒤 backend 서비스를 다시 배포한다 |
+| Ergo 두 행만 `InvalidSignatureException` | secret이 access key id와 짝이 아니다(한쪽만 덮어썼다) | 두 파라미터를 같은 키로 다시 넣는다 |
+| Ergo 행이 `AccessDeniedException … is not authorized to perform: bedrock:InvokeModelWithResponseStream` | IAM 사용자 정책에 `InvokeErgo` 문장이 없거나 리소스가 다르다(프로파일 ARN의 리전, 계정) | 정책을 ADR-042의 것과 비교한다. Global 프로파일은 ap-northeast-2, US 프로파일은 us-east-1 ARN이다 |
+| `/parity`에서 Ergo의 Responses 셀이 401 "not authorized … on resource: …:project/default" | 정책에 `ResponsesApiDefaultProject` 문장이 없다 | 문장을 더한다 |
+| `/parity`에서 Ergo의 `chat_completions`, `responses` 셀 전부 401이나 403 | 정책에 `bedrock:CallWithBearerToken`이 없거나 키가 틀렸다 | Converse 셀이 통과하면 bearer 문장, Converse도 실패하면 키를 본다 |
+| US 채널 `responses/web_search`만 403 "You don't have access to the model with the specified model ID" | 정책에 `bedrock-websearch:InvokeSearch`, `InvokeFetch`, `ExternalWebAccess` 가운데 빠진 것이 있다(`bedrock:*`로는 풀리지 않는다) | `WebSearchTool` 문장을 더한다 |
+| `converse/count_tokens`가 미지원이 아니라 broken(AccessDenied) | 정책에 `bedrock:CountTokens`가 없다 | 더한다. 있으면 모델이 "doesn't support counting tokens"로 답해 미지원으로 판정된다 |
+| 로그에 `dedicated ergo access key ending in` 줄이 없고 Ergo는 성공 | 태스크에 키가 없어 태스크 역할로 호출했다(운영 계정) | task def의 secret 두 개(`deploy.md` §5-19의 1번)를 보고, 파라미터가 `disabled`로 덮어써졌는지 `aws ssm describe-parameters`의 `LastModifiedDate`, `LastModifiedUser`로 확인한다(값은 읽지 않는다) |
+| 로그에 `ERGO_AWS_ACCESS_KEY_ID and ERGO_AWS_SECRET_ACCESS_KEY must be set together` WARNING | 두 값 중 하나만 있다. Ergo는 태스크 역할로 호출한다 | 빠진 파라미터를 넣는다 |
+| backend 새 태스크나 스케줄 태스크가 `ResourceInitializationError: unable to pull secrets` 로 뜨지 않는다 | SSM 파라미터 두 개 중 없는 것이 있다 | `deploy.md` §4-0.7의 3번으로 확인하고 만든다. 파라미터는 지우지 않는다 |
+| `responses/system_instructions` 같은 셀이 런마다 broken과 지원을 오간다 | 권한 문제가 아니다. 응답에 지시한 표지가 빠질 때가 있다(2026-12-03 네 번 중 한 번) | 다음 런에서 다시 본다 |
+
+### 확인
+
+```bash
+REGION=ap-northeast-2
+# 전용 키로 만든 클라이언트 로그 (키 끝 네 글자만 나온다)
+aws logs tail /ecs/autoprober --since 30m --region $REGION | grep -E 'dedicated ergo access key|must be set together'
+# Ergo 행의 오류 문구
+curl -s https://d36s7ml54xwemr.cloudfront.net/api/auto-probe/latest | jq '[.[] | select(.model_id | test("amazon\\.ergo"))
+  | {model_id, status, error_message: (.error_message // "" | .[0:200])}]'
+```
+
+IAM 거부 문구에는 호출자의 ARN(전용 키 계정)이 들어 있다. 프로브 오류 행과 패리티 증거는 문구를 그대로 저장하고 공개 화면에 보여 준다.
