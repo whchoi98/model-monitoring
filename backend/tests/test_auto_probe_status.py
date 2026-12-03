@@ -375,7 +375,7 @@ def test_reserved_cycle_failure_is_persisted_and_running_flag_is_reset(env):
 
 def test_worker_exception_does_not_publish_an_empty_completed_cycle(env, monkeypatch):
     monkeypatch.setattr(worker, "AVAILABLE_MODELS", {MODEL_ID: MODEL_NAME})
-    monkeypatch.setattr(worker, "_get_bedrock_client", lambda region: object())
+    monkeypatch.setattr(worker, "_get_bedrock_client", lambda region, model_id=None: object())
 
     def failed_probe(*args, **kwargs):
         raise RuntimeError("simulated result persistence failure")
@@ -391,7 +391,7 @@ def test_worker_exception_does_not_publish_an_empty_completed_cycle(env, monkeyp
 
 def test_accepted_cycle_completes_the_reserved_run_and_publishes_results(env, monkeypatch):
     monkeypatch.setattr(worker, "AVAILABLE_MODELS", {MODEL_ID: MODEL_NAME})
-    monkeypatch.setattr(worker, "_get_bedrock_client", lambda region: object())
+    monkeypatch.setattr(worker, "_get_bedrock_client", lambda region, model_id=None: object())
 
     def observed_probe(client, model_id, model_name, prompt, temperature,
                        max_tokens, iteration, event_queue, run_id, db, category):

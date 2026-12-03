@@ -60,6 +60,25 @@ def build_jobs(models: Mapping[str, str], model_ids: list[str] | None = None) ->
     return jobs
 
 
+def job_env(model_id: str | None, env: Mapping[str, str] | None = None) -> dict[str, str] | None:
+    """The environment of an example whose model has a dedicated access key, or None for the process environment.
+
+    Amazon Ergo 1.0 (v2.46.1, ADR-042): the example text runs as shown (code_sha unchanged) — its boto3 calls sign
+    with the two AWS_* variables of the returned environment and its Responses call reads a bearer made from the same
+    key for the region the profile is called from. The secret and the bearer are in execute.SECRET_ENV names, so
+    execute.mask hides them in whatever the example prints.
+    """
+    import bedrock_credentials
+
+    env = os.environ if env is None else env
+    key = bedrock_credentials.dedicated_key(model_id, env)
+    if key is None:
+        return None
+    import prober
+
+    return bedrock_credentials.example_env(key, prober._bedrock_target(model_id)[0], env)
+
+
 def sweep_wait_s(deadline_s: float) -> float:
     """How long _sweep waits for results: the run deadline, one example started just before it with its retry
     (2 × execute.call_timeout_s()), and a grace for child start-up — 1,410 s with the defaults."""
@@ -83,7 +102,8 @@ def _sweep(jobs: list[dict], execute_fn: Callable[[str], executor.Outcome], dead
     def work(job: dict) -> executor.Outcome:
         if clock() - started > deadline_s:
             return executor.Outcome("skipped", None, 0, None, RUN_DEADLINE_REASON)
-        return execute_fn(job["code"])
+        env = job_env(job.get("model_id"))
+        return execute_fn(job["code"]) if env is None else execute_fn(job["code"], env=env)
 
     done: list[tuple[dict, executor.Outcome]] = []
     seen: set[Future] = set()

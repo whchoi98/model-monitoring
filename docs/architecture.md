@@ -158,6 +158,7 @@ flowchart LR
 | SSM `/bedrock-monitor/jwt-secret-key` | JWT signing key |
 | SSM `/bedrock-monitor/agentcore-memory-id` | AgentCore Memory ID |
 | SSM `/bedrock-monitor/{seed-admin-password,anthropic-api-key,anthropic-workspace-id,openai-api-key}` | Pre-created SecureStrings read by AppServices and Scheduler; `openai-1p-api-key` only when `ENABLE_OPENAI_1P=true` |
+| SSM `/bedrock-monitor/{ergo-aws-access-key-id,ergo-aws-secret-access-key}` | Pre-created SecureStrings read by AppServices and Scheduler (v2.46.1, ADR-042): the access key of an Ergo-only IAM user in another AWS account. Every Amazon Ergo 1.0 call is signed with it (the OpenAI-compatible path with a short-term bearer derived from it); the other 52 channels use the task role. Both must exist before a CDK deploy |
 
 ### AI and Model Providers
 
@@ -438,6 +439,7 @@ flowchart LR
 | SSM `/bedrock-monitor/jwt-secret-key` | JWT 서명 키 |
 | SSM `/bedrock-monitor/agentcore-memory-id` | AgentCore Memory ID |
 | SSM `/bedrock-monitor/{seed-admin-password,anthropic-api-key,anthropic-workspace-id,openai-api-key}` | AppServices, Scheduler가 읽는 사전 생성 SecureString, `openai-1p-api-key`는 `ENABLE_OPENAI_1P=true`일 때만 |
+| SSM `/bedrock-monitor/{ergo-aws-access-key-id,ergo-aws-secret-access-key}` | AppServices, Scheduler가 읽는 사전 생성 SecureString (v2.46.1, ADR-042). 다른 AWS 계정에 만든 Ergo 전용 IAM 사용자의 access key다. Amazon Ergo 1.0 호출은 모두 이 키로 서명하고(OpenAI 호환 경로는 이 키로 만든 단기 bearer) 다른 52채널은 태스크 역할을 쓴다. CDK 배포 전에 둘 다 있어야 한다 |
 
 ### AI, 모델 프로바이더
 

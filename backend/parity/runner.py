@@ -9,9 +9,11 @@
 from __future__ import annotations
 
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
+import bedrock_credentials
 from database import SessionLocal
 from models import ParityResult, ParityRun
 from parity.catalog import FEATURE_IDS, is_applicable, is_bedrock_openai_compat, mantle_fm_id, surfaces_for
@@ -50,6 +52,31 @@ def _parity_openai_client(base_url: str):
     return _openai_client_cache[base_url]
 
 
+# A dedicated-key client is reused for this long, then rebuilt with a new bearer. The bearer is valid for 12 hours and
+# the manual trigger runs inside the long-lived backend process, so a client must not outlive its token.
+DEDICATED_BEARER_REUSE_S = 1800.0
+_dedicated_openai_cache: dict[tuple[str, str], tuple[float, object]] = {}
+
+
+def _dedicated_openai_client(base_url: str, key: bedrock_credentials.DedicatedKey, region: str):
+    """패리티 런 OpenAI 클라이언트 — 전용 access key를 가진 모델용 (Amazon Ergo 1.0, v2.46.1, ADR-042).
+
+    Ergo의 `/openai/v1` 주소는 GPT Global, US CRIS 채널과 같아서 `_parity_openai_client`의 주소별 캐시를 같이 쓰면
+    먼저 만들어진 쪽의 키로 양쪽을 부르게 된다. 그래서 (주소, 키 이름)으로 따로 캐시하고, bearer는 전용 키로 서명한
+    단기 토큰이다(`bedrock_credentials.bearer_token`, 로컬 서명). SDK 기본값(timeout, max_retries)은
+    `_parity_openai_client`와 같다.
+    """
+    cache_key = (base_url, key.name)
+    now = time.monotonic()
+    cached = _dedicated_openai_cache.get(cache_key)
+    if cached is None or now - cached[0] >= DEDICATED_BEARER_REUSE_S:
+        from openai import OpenAI
+
+        cached = (now, OpenAI(api_key=bedrock_credentials.bearer_token(key, region), base_url=base_url))
+        _dedicated_openai_cache[cache_key] = cached
+    return cached[1]
+
+
 def _execute(model_id: str, surface: str, feature: str) -> ProbeOutcome:
     """surface에 맞는 클라이언트를 준비해 프로브 1건 실행."""
     from prober import (  # 지연 import — 클라이언트 헬퍼 재사용
@@ -64,7 +91,7 @@ def _execute(model_id: str, surface: str, feature: str) -> ProbeOutcome:
     if surface in ("converse", "invoke_model"):
         # in-region 키(bedrock:<region>:<id>)는 리전과 실제 Bedrock id로 푼다(v2.32.0). CRIS 키는 그대로.
         region, bedrock_model_id = _bedrock_target(model_id)
-        client = _get_bedrock_client(region)
+        client = _get_bedrock_client(region, model_id)  # 전용 키 모델(Ergo)은 그 키의 클라이언트 (v2.46.1)
         fn = probe_converse if surface == "converse" else probe_invoke_model
         return fn(client, bedrock_model_id, feature)
     if surface == "messages":
@@ -87,13 +114,16 @@ def _execute(model_id: str, surface: str, feature: str) -> ProbeOutcome:
     # chat_completions / responses
     if is_bedrock_openai_compat(model_id):
         # Amazon Ergo 1.0 (v2.46.0) — Bedrock 추론 프로파일을 그 프로파일 리전 bedrock-runtime의 OpenAI 호환 경로로 부른다.
-        # 프로파일 id를 그대로 보내고(Converse와 같다) bearer는 OpenAI CRIS 채널과 같은 OPENAI_API_KEY다.
+        # 프로파일 id를 그대로 보낸다(Converse와 같다). bearer는 전용 키가 주입돼 있으면 그 키로 서명한 단기 토큰이고
+        # (v2.46.1, ADR-042), 없으면 OpenAI CRIS 채널과 같은 OPENAI_API_KEY다.
         region, actual_id = _bedrock_target(model_id)
         base_url = f"https://bedrock-runtime.{region}.amazonaws.com/openai/v1"
+        key = bedrock_credentials.dedicated_key(model_id)
+        client = _parity_openai_client(base_url) if key is None else _dedicated_openai_client(base_url, key, region)
     else:
         region, actual_id = _openai_parts(model_id)
         base_url = _openai_base_url(region)
-    client = _parity_openai_client(base_url)
+        client = _parity_openai_client(base_url)
     fn = probe_chat_completions if surface == "chat_completions" else probe_responses
     return fn(client, actual_id, feature)
 

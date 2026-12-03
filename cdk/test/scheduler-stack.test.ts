@@ -422,4 +422,15 @@ describe("SchedulerStack", () => {
       });
     }
   });
+
+  it("일곱 스케줄 task def 모두 Ergo 전용 access key 두 값을 SSM SecureString secret으로 받는다 — 평문 env에는 없다 (v2.46.1, ADR-042)", () => {
+    const containers = Object.values(template.findResources("AWS::ECS::TaskDefinition")).flatMap((r: any) => r.Properties.ContainerDefinitions);
+    expect(containers).toHaveLength(7);
+    for (const c of containers) {
+      const secrets = Object.fromEntries((c.Secrets ?? []).map((s: any) => [s.Name, JSON.stringify(s.ValueFrom)]));
+      expect(secrets.ERGO_AWS_ACCESS_KEY_ID).toContain(":parameter/bedrock-monitor/ergo-aws-access-key-id");
+      expect(secrets.ERGO_AWS_SECRET_ACCESS_KEY).toContain(":parameter/bedrock-monitor/ergo-aws-secret-access-key");
+      expect((c.Environment ?? []).map((e: any) => e.Name).filter((n: string) => n.startsWith("ERGO_"))).toEqual([]);
+    }
+  });
 });

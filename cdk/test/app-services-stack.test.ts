@@ -251,4 +251,22 @@ describe("AppServicesStack", () => {
     expect(names.filter((n: string) => n.startsWith("BEDROCK_OPENAI_GPT_5")).sort()).toEqual(
       ["BEDROCK_OPENAI_GPT_56_LUNA_MODEL_ID", "BEDROCK_OPENAI_GPT_56_SOL_MODEL_ID", "BEDROCK_OPENAI_GPT_56_TERRA_MODEL_ID"]);
   });
+
+  it("backend는 Ergo 전용 access key 두 값을 SSM SecureString secret으로 받는다 — 평문 env에는 없다 (v2.46.1, ADR-042)", () => {
+    const backend = Object.values(template.findResources("AWS::ECS::TaskDefinition"))
+      .flatMap((r: any) => r.Properties.ContainerDefinitions).filter((c: any) => c.Name === "backend");
+    expect(backend).toHaveLength(1);
+    const secrets = Object.fromEntries((backend[0].Secrets ?? []).map((s: any) => [s.Name, JSON.stringify(s.ValueFrom)]));
+    expect(secrets.ERGO_AWS_ACCESS_KEY_ID).toContain(":parameter/bedrock-monitor/ergo-aws-access-key-id");
+    expect(secrets.ERGO_AWS_SECRET_ACCESS_KEY).toContain(":parameter/bedrock-monitor/ergo-aws-secret-access-key");
+    const envNames = backend[0].Environment.map((e: any) => e.Name);
+    expect(envNames.filter((n: string) => n.startsWith("ERGO_"))).toEqual([]);
+  });
+
+  it("frontend 컨테이너는 Ergo 전용 access key를 받지 않는다 (v2.46.1)", () => {
+    const frontend = Object.values(template.findResources("AWS::ECS::TaskDefinition"))
+      .flatMap((r: any) => r.Properties.ContainerDefinitions).filter((c: any) => c.Name !== "backend");
+    expect(frontend).toHaveLength(1);
+    expect((frontend[0].Secrets ?? []).map((s: any) => s.Name).filter((n: string) => n.startsWith("ERGO_"))).toEqual([]);
+  });
 });

@@ -187,6 +187,20 @@ export class SchedulerStack extends cdk.Stack {
       { parameterName: "/bedrock-monitor/openai-1p-api-key" },
     );
 
+    // Amazon Ergo 1.0 전용 AWS access key (v2.46.1, ADR-042) - AppServicesStack과 같은 SecureString 두 개.
+    // 자동 프로브, 패리티, 모델 탐색 태스크가 Ergo 호출에 쓴다. 공용 secrets 블록이라 일곱 태스크 모두 받는다.
+    // 파라미터가 없으면 태스크가 뜨지 않으므로 배포 전에 있는지 확인한다 (docs/runbooks/deploy.md).
+    const ergoAccessKeyIdParam = ssm.StringParameter.fromSecureStringParameterAttributes(
+      this,
+      "ErgoAwsAccessKeyIdParam",
+      { parameterName: "/bedrock-monitor/ergo-aws-access-key-id" },
+    );
+    const ergoSecretAccessKeyParam = ssm.StringParameter.fromSecureStringParameterAttributes(
+      this,
+      "ErgoAwsSecretAccessKeyParam",
+      { parameterName: "/bedrock-monitor/ergo-aws-secret-access-key" },
+    );
+
     // ---------------------------------------------------------------------
     // 4) TaskDefinition 빌더 - backend 이미지 + command override 패턴.
     // 이미지 고정: context backendImage(digest URI) 지정 시 그것을 사용 (pinned-image.ts).
@@ -286,6 +300,8 @@ export class SchedulerStack extends cdk.Stack {
           ANTHROPIC_API_KEY: ecs.Secret.fromSsmParameter(anthropicApiKeyParam),
           ANTHROPIC_WORKSPACE_ID: ecs.Secret.fromSsmParameter(anthropicWorkspaceIdParam),
           OPENAI_API_KEY: ecs.Secret.fromSsmParameter(openaiApiKeyParam),
+          ERGO_AWS_ACCESS_KEY_ID: ecs.Secret.fromSsmParameter(ergoAccessKeyIdParam),
+          ERGO_AWS_SECRET_ACCESS_KEY: ecs.Secret.fromSsmParameter(ergoSecretAccessKeyParam),
           ...(ENABLE_OPENAI_1P ? { OPENAI_1P_API_KEY: ecs.Secret.fromSsmParameter(openai1pApiKeyParam) } : {}),
         },
         logging: ecs.LogDrivers.awsLogs({

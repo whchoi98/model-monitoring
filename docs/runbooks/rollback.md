@@ -73,6 +73,13 @@ GPT 5.6 행이 모든 조회에서 바로 가려지고, 프런트 `EXCLUDED_FAMI
 `/api/pricing`에 나오지 않고, 다음 PricingSync의 변경 목록에 채널 제외 2건이 한 번 나온다. `/pricing` 표 이름은 Amazon Nova로, Nova의 비용
 채널 이름은 "Bedrock Nova"로 돌아간다. 데이터를 지울 필요는 없다. 다시 v2.46.0 이상으로 올리면 그대로 이어진다.
 
+**v2.46.1에서 v2.46.0으로 되돌릴 때 (예상)**. v2.46.1은 CDK에 secret 두 개(`ERGO_AWS_ACCESS_KEY_ID`, `ERGO_AWS_SECRET_ACCESS_KEY`)를 더한
+릴리스다. 현재 `cdk/`로 v2.46.0 이미지 digest(`v0d09fbc`, 값은 `docs/reviews/2026-12-02-v246-deployment.md`)를 배포한다. secret은 계속
+주입되지만 v2.46.0 코드는 읽지 않으므로 Ergo 2채널의 호출이 태스크 역할(운영 계정)로 돌아가고 OpenAI 호환 경로는 운영 `OPENAI_API_KEY`를
+다시 쓴다. 채널, 화면, DB는 그대로다. **SSM 파라미터 두 개는 지우지 않는다** — 현재 `cdk/`의 task def가 참조하므로 지우면 새 태스크가
+뜨지 않는다. v2.46.0 tag의 `cdk/`로 되돌리는 경우에만 지울 수 있다. 이미지를 되돌리지 않고 전용 키만 끄려면 `deploy.md` §4-0.7의
+"전용 키 끄기"를 쓴다. 해 보지는 않았다.
+
 **v2.39.0에서 v2.38.0으로 되돌릴 때 (과도 상태)**. v2.39.0은 CDK env(`BEDROCK_OPENAI_GPT_54_MODEL_ID`, 휴면 1P의
 `OPENAI_1P_GPT_54_MODEL_ID`)를 뺀 릴리스라 위 규칙대로 v2.38.0 tag의 `cdk/`로 v2.38.0 이미지 digest(`v2d64a44`, 값은
 `docs/reviews/2026-10-27-v238-deployment.md`)를 배포한다. 현재 `cdk/`로 v2.38.0 이미지만 넣으면 GPT 5.4 env가 없어 그 채널은 계속 빠진다.

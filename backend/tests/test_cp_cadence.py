@@ -75,7 +75,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(worker, "SessionLocal", factory)
     monkeypatch.setattr(worker, "datetime", FakeDateTime)
     monkeypatch.setattr(worker, "AVAILABLE_MODELS", dict(CATALOG))
-    monkeypatch.setattr(worker, "_get_bedrock_client", lambda region: object())
+    monkeypatch.setattr(worker, "_get_bedrock_client", lambda region, model_id=None: object())
     monkeypatch.setattr(worker, "_get_region_for_model", lambda mid: "us-east-1")
     monkeypatch.setattr(worker, "_probe_single_model", fake_probe)
     monkeypatch.setattr(worker, "_CYCLE_POLL_SECONDS", 0.01)

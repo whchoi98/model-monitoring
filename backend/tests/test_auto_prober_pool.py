@@ -76,7 +76,7 @@ def test_run_cycle_bounds_concurrent_db_sessions(monkeypatch):
 
     monkeypatch.setattr(auto_prober, "SessionLocal", fake_session_local)
     monkeypatch.setattr(auto_prober, "AVAILABLE_MODELS", fake_models)
-    monkeypatch.setattr(auto_prober, "_get_bedrock_client", lambda region: object())
+    monkeypatch.setattr(auto_prober, "_get_bedrock_client", lambda region, model_id=None: object())
     monkeypatch.setattr(auto_prober, "_get_region_for_model", lambda mid: "us-east-1")
 
     def fake_probe(client, model_id, model_name, prompt, temperature,

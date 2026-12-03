@@ -27,7 +27,7 @@ def env(monkeypatch, tmp_path):
     models.Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
     monkeypatch.setattr(worker, "SessionLocal", factory)
-    monkeypatch.setattr(worker, "_get_bedrock_client", lambda region: object())
+    monkeypatch.setattr(worker, "_get_bedrock_client", lambda region, model_id=None: object())
     monkeypatch.setattr(worker, "_get_region_for_model", lambda mid: "us-east-1")
     monkeypatch.setattr(worker, "_CYCLE_POLL_SECONDS", 0.02)
     monkeypatch.setattr(worker.auto_prober, "current_cycle_running", False)

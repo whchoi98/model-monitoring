@@ -1,7 +1,7 @@
 # Amazon Bedrock LLM Monitor
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-[![Version](https://img.shields.io/badge/version-2.46.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.46.1-blue.svg)](CHANGELOG.md)
 [![Build](https://img.shields.io/badge/build-CDK%20%7C%20Docker-success)](docs/runbooks/deploy.md)
 <a href="#english"><img src="https://img.shields.io/badge/lang-English-blue.svg" alt="English"></a>
 <a href="#korean"><img src="https://img.shields.io/badge/lang-한국어-red.svg" alt="Korean"></a>
@@ -146,6 +146,10 @@ aws ssm put-parameter --name /bedrock-monitor/openai-api-key --type SecureString
   --value "<your Amazon Bedrock long-term API key>"
 aws ssm put-parameter --name /bedrock-monitor/seed-admin-password --type SecureString \
   --value "<initial admin password>"
+# Dedicated AWS access key for Amazon Ergo 1.0 (v2.46.1). Both parameters must exist or no task starts.
+# Store "disabled" in both to call Ergo with the task role like every other Bedrock channel.
+aws ssm put-parameter --name /bedrock-monitor/ergo-aws-access-key-id --type SecureString --value "disabled"
+aws ssm put-parameter --name /bedrock-monitor/ergo-aws-secret-access-key --type SecureString --value "disabled"
 
 # 4. Create the ECR repositories (one-time)
 #    cdk/cdk.json pins this deployment's existingVpcId, appSubnetIds, dataSubnetIds and
@@ -272,6 +276,7 @@ A service worker is deliberately **not** used: offline caching would show stale 
 | `ANTHROPIC_AWS_REGION` | CP on AWS endpoint region | `us-east-2` |
 | `ANTHROPIC_CP_PROBE_INTERVAL_S` | Collection interval in seconds for the Claude Platform on AWS channels (`anthropic:*`), applied in 5-minute cycle steps (`300` or below = every cycle with the cycle's category, `600` = every other cycle with CP's own category rotation). CDK injects it into the AutoProber task only; when changing it, inject the same value into the backend service, which reports it as `channel_intervals` in `/api/auto-probe/status` | `300` |
 | `OPENAI_API_KEY` | Amazon Bedrock long-term API key (bearer) for the OpenAI GPT channels. When unset, every OpenAI channel is skipped | (required, from SSM) |
+| `ERGO_AWS_ACCESS_KEY_ID` / `ERGO_AWS_SECRET_ACCESS_KEY` | Dedicated AWS access key for Amazon Ergo 1.0 (v2.46.1, ADR-042). When both are set, every Ergo call is signed with this key instead of the default credentials, and Ergo's OpenAI-compatible calls use a short-term Bedrock bearer derived from it. Nothing falls back to the default credentials when a call with the key fails. When unset, blank or `disabled`, Ergo uses the default credentials like every other Bedrock channel | (optional locally; from SSM in production, `disabled` to switch off) |
 | `OPENAI_US_EAST_1_BASE_URL` / `OPENAI_US_EAST_2_BASE_URL` / `OPENAI_US_WEST_2_BASE_URL` | Bedrock Mantle OpenAI-compatible endpoint per region (`https://bedrock-mantle.<region>.api.aws/openai/v1`). An unset one skips that region's channels | (CDK-injected) |
 | `OPENAI_GLOBAL_BASE_URL` / `OPENAI_US_BASE_URL` | `bedrock-runtime` OpenAI-compatible endpoints for the Global (`global.openai.*`) and US (`us.openai.*`) cross-region profiles, which `bedrock-mantle` does not serve. An unset one skips those channels | `https://bedrock-runtime.ap-northeast-2.amazonaws.com/openai/v1` / `https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1` (CDK-injected) |
 | `BEDROCK_OPENAI_*_MODEL_ID` | Mantle in-region model id per GPT family (for example `openai.gpt-6-sol`); the Global and US profile ids are derived with a `global.` / `us.` prefix. An unset one skips that family | (CDK-injected) |
@@ -539,6 +544,10 @@ aws ssm put-parameter --name /bedrock-monitor/openai-api-key --type SecureString
   --value "<your Amazon Bedrock long-term API key>"
 aws ssm put-parameter --name /bedrock-monitor/seed-admin-password --type SecureString \
   --value "<initial admin password>"
+# Amazon Ergo 1.0 전용 AWS access key (v2.46.1). 두 파라미터가 없으면 태스크가 뜨지 않음.
+# 둘 다 "disabled"로 두면 Ergo도 다른 Bedrock 채널처럼 태스크 역할로 호출
+aws ssm put-parameter --name /bedrock-monitor/ergo-aws-access-key-id --type SecureString --value "disabled"
+aws ssm put-parameter --name /bedrock-monitor/ergo-aws-secret-access-key --type SecureString --value "disabled"
 
 # 4. ECR 리포지토리 생성 (최초 1회)
 #    cdk/cdk.json context에 이 배포의 existingVpcId, appSubnetIds, dataSubnetIds,
@@ -665,6 +674,7 @@ curl -N -H "Authorization: Bearer $TOKEN" \
 | `ANTHROPIC_AWS_REGION` | CP on AWS endpoint 리전 | `us-east-2` |
 | `ANTHROPIC_CP_PROBE_INTERVAL_S` | Claude Platform on AWS 채널(`anthropic:*`) 수집 주기(초). 5분 사이클 단위로 적용합니다(`300` 이하는 매 사이클에 사이클 카테고리로, `600`은 두 사이클에 한 번 CP 자체 카테고리 순환으로 호출). CDK는 AutoProber 태스크에만 주입하므로, 값을 바꿀 때는 `/api/auto-probe/status`의 `channel_intervals`로 이 값을 표시하는 backend 서비스에도 같은 값을 주입합니다 | `300` |
 | `OPENAI_API_KEY` | OpenAI GPT 채널용 Amazon Bedrock 장기 API key (bearer). 미설정 시 OpenAI 채널 전체를 건너뜁니다 | (필수, SSM 주입) |
+| `ERGO_AWS_ACCESS_KEY_ID` / `ERGO_AWS_SECRET_ACCESS_KEY` | Amazon Ergo 1.0 전용 AWS access key (v2.46.1, ADR-042). 둘 다 있으면 Ergo 호출은 모두 기본 자격 대신 이 키로 서명하고, Ergo의 OpenAI 호환 호출은 이 키로 만든 단기 Bedrock bearer를 씁니다. 이 키로 호출이 실패해도 기본 자격으로 되돌아가지 않습니다. 미설정이거나 값이 공백, `disabled`면 Ergo도 다른 Bedrock 채널처럼 기본 자격을 씁니다 | (로컬은 선택, 운영은 SSM 주입, 끄려면 `disabled`) |
 | `OPENAI_US_EAST_1_BASE_URL` / `OPENAI_US_EAST_2_BASE_URL` / `OPENAI_US_WEST_2_BASE_URL` | 리전별 Bedrock Mantle OpenAI 호환 엔드포인트(`https://bedrock-mantle.<region>.api.aws/openai/v1`). 빠진 리전의 채널은 건너뜁니다 | (CDK 주입) |
 | `OPENAI_GLOBAL_BASE_URL` / `OPENAI_US_BASE_URL` | `bedrock-mantle`이 서빙하지 않는 Global(`global.openai.*`), US(`us.openai.*`) cross-region 프로파일용 `bedrock-runtime` OpenAI 호환 엔드포인트. 빠지면 해당 채널을 건너뜁니다 | `https://bedrock-runtime.ap-northeast-2.amazonaws.com/openai/v1` / `https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1` (CDK 주입) |
 | `BEDROCK_OPENAI_*_MODEL_ID` | GPT family별 Mantle 인리전 model id(예: `openai.gpt-6-sol`). Global, US 프로파일 id는 `global.` / `us.` 접두로 파생합니다. 빠진 family는 건너뜁니다 | (CDK 주입) |

@@ -221,6 +221,66 @@ aws ssm put-parameter --region ap-northeast-2 \
 > 필요하다. `ssm:GetParameters`를 `/bedrock-monitor/openai-1p-api-key`에 대해 **BackendExecRole +
 > Scheduler TaskExecRole** 둘 다에 추가할 것(누락 시 태스크가 secret 로드 실패로 기동 안 됨).
 
+### 4-0.7. Amazon Ergo 1.0 전용 AWS access key 등록 (v2.46.1 신규, 최초 1회 — CDK 배포보다 먼저)
+
+v2.46.1부터 Ergo 호출만 다른 AWS 계정의 access key로 서명한다(ADR-042). 그 계정에 Ergo만 호출할 수 있는 IAM 사용자를 만들고
+키를 운영 SSM에 넣는다. **두 파라미터가 없으면 backend 새 태스크와 스케줄 태스크 일곱 개가 secret을 풀지 못해 뜨지 않는다.**
+계정 id와 키 값은 저장소, 로그, 문서에 적지 않는다.
+
+```bash
+REGION=ap-northeast-2
+ERGO_PROFILE=<Ergo 계정의 IAM 관리 권한 프로파일>      # 운영 계정 프로파일이 아니다
+ERGO_USER=bedrock-monitor-ergo
+ERGO_ACCOUNT_ID=$(aws sts get-caller-identity --profile "$ERGO_PROFILE" --query Account --output text)
+
+# 1. Ergo만 호출할 수 있는 IAM 사용자 (정책의 문장별 이유는 ADR-042)
+aws iam create-user --profile "$ERGO_PROFILE" --user-name "$ERGO_USER" >/dev/null
+aws iam put-user-policy --profile "$ERGO_PROFILE" --user-name "$ERGO_USER" --policy-name ErgoInvokeOnly \
+  --policy-document "$(cat <<EOF
+{"Version": "2012-10-17", "Statement": [
+  {"Sid": "InvokeErgo", "Effect": "Allow",
+   "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:CountTokens"],
+   "Resource": ["arn:aws:bedrock:ap-northeast-2:${ERGO_ACCOUNT_ID}:inference-profile/global.amazon.ergo-1.0",
+                "arn:aws:bedrock:us-east-1:${ERGO_ACCOUNT_ID}:inference-profile/us.amazon.ergo-1.0",
+                "arn:aws:bedrock:*::foundation-model/amazon.ergo-1.0"]},
+  {"Sid": "ResponsesApiDefaultProject", "Effect": "Allow",
+   "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+   "Resource": ["arn:aws:bedrock:ap-northeast-2:${ERGO_ACCOUNT_ID}:project/default",
+                "arn:aws:bedrock:us-east-1:${ERGO_ACCOUNT_ID}:project/default"]},
+  {"Sid": "BedrockBearerToken", "Effect": "Allow", "Action": "bedrock:CallWithBearerToken", "Resource": "*"},
+  {"Sid": "WebSearchTool", "Effect": "Allow",
+   "Action": ["bedrock-websearch:InvokeSearch", "bedrock-websearch:InvokeFetch", "bedrock-websearch:ExternalWebAccess"],
+   "Resource": "*"}]}
+EOF
+)"
+
+# 2. 키를 만들어 화면에 찍지 않고 운영 계정 SSM에 바로 넣는다 (put-parameter는 운영 계정 자격으로 실행된다)
+aws iam create-access-key --profile "$ERGO_PROFILE" --user-name "$ERGO_USER" \
+  --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text | {
+  read -r AK SK
+  aws ssm put-parameter --region $REGION --name /bedrock-monitor/ergo-aws-access-key-id \
+    --type SecureString --value "$AK" --overwrite >/dev/null
+  aws ssm put-parameter --region $REGION --name /bedrock-monitor/ergo-aws-secret-access-key \
+    --type SecureString --value "$SK" --overwrite >/dev/null
+  echo "stored the access key ending in ${AK: -4}"
+}
+
+# 3. 배포 전 확인: 두 줄, 둘 다 SecureString (값은 읽지 않는다)
+aws ssm describe-parameters --region $REGION --parameter-filters \
+  "Key=Name,Values=/bedrock-monitor/ergo-aws-access-key-id,/bedrock-monitor/ergo-aws-secret-access-key" \
+  --query 'Parameters[].[Name,Type]' --output text
+```
+
+- 키 교체: 2번을 다시 실행하고(새 키 생성, 파라미터 덮어쓰기) backend 서비스를 다시 배포한다
+  (`aws ecs update-service --cluster bedrock-monitor --service backend --force-new-deployment --region $REGION`).
+  스케줄 태스크는 다음 실행부터 새 키를 쓴다. `aws iam get-access-key-last-used`로 새 키가 쓰이는 것을 본 뒤 옛 키를 지운다.
+- 전용 키 끄기: 파라미터를 지우지 않는다(지우면 태스크가 뜨지 않는다). 두 값을 `disabled`로 덮어쓰고(`--value disabled --overwrite`)
+  backend 서비스를 다시 배포하면 Ergo가 태스크 역할로 돌아간다. 스케줄 태스크는 다음 실행부터다. 코드는 `disabled`(대소문자 무관)와
+  공백만 있는 값을 없는 값으로 읽는다(`bedrock_credentials._value`, `tests/test_ergo_dedicated_key.py`가 고정). 한쪽만 `disabled`면
+  `ERGO_AWS_ACCESS_KEY_ID and ERGO_AWS_SECRET_ACCESS_KEY must be set together` WARNING이 남고 역시 태스크 역할을 쓴다.
+- 전용 키 없이 처음 배포하는 계정: 같은 이유로 두 파라미터를 `disabled` 값으로 만들어 둔다. Ergo는 다른 Bedrock 채널처럼 태스크 역할로 호출한다.
+- 대화나 메신저로 전달된 적이 있는 키는 저장하지 않는다. 새 키를 만들어 넣고 전달된 키는 교체한다.
+
 ### 4-1. JWT_SECRET_KEY 실 값으로 교체
 
 ```bash
@@ -1475,9 +1535,58 @@ curl -s "https://$CF_DOMAIN/api/parity/latest" | jq '[.results[] | select(.model
 - 롤백 지점은 v2.45.0 이미지 `vc9e956b`(backend `:101`, frontend `:106`, `docs/reviews/2026-11-25-v245-deployment.md`)다. v2.46.0은 CDK를
   바꾸지 않았으므로 현재 `cdk/`로 그 digest를 배포한다(`rollback.md` "v2.46.0에서 v2.45.0으로 되돌릴 때").
 
+### 5-19. v2.46.1 배포 경로와 확인 (Amazon Ergo 1.0 전용 AWS access key)
+
+**배포 경로**: secret 두 개가 늘어나는 릴리스다(`ERGO_AWS_ACCESS_KEY_ID`, `ERGO_AWS_SECRET_ACCESS_KEY`). DB 스키마, 모델 카탈로그,
+화면은 그대로다. **순서가 중요하다**: §4-0.7로 SSM 파라미터 두 개를 먼저 만들고, 그다음 **digest 고정 CDK로
+`BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`**를 배포한다(§3 경고, `-c backendImage`, `-c frontendImage`).
+파라미터 없이 배포하면 backend 새 태스크가 뜨지 못해 서킷 브레이커가 되돌리고, 스케줄 태스크는 실행마다 실패한다.
+배포 뒤 Ergo 2채널의 호출(자동 프로브, 수동 프로브, Comparison Lab, 패리티, 모델 탐색)은 전용 키의 계정으로 간다.
+다른 52채널과 `/prompts`의 OptimizePrompt는 태스크 역할 그대로다. 사용자 요청과 결정(2026-12-03), 자세히는 ADR-042.
+
+```bash
+REGION=ap-northeast-2
+CF_DOMAIN=d36s7ml54xwemr.cloudfront.net
+# 0. 배포 전: 파라미터 두 개가 있는지 (§4-0.7의 3번) — 두 줄이 아니면 배포하지 않는다
+
+# 1. task def가 secret 두 개를 받는지 (backend + 스케줄 태스크 일곱 개)
+TD=$(aws ecs describe-services --cluster bedrock-monitor --services backend --region $REGION --query 'services[0].taskDefinition' --output text)
+aws ecs describe-task-definition --task-definition "$TD" --region $REGION \
+  --query 'taskDefinition.containerDefinitions[0].secrets[?starts_with(name, `ERGO_`)].name' --output text
+# 기댓값: ERGO_AWS_ACCESS_KEY_ID  ERGO_AWS_SECRET_ACCESS_KEY
+
+# 2. 첫 새 AutoProber 회차(5분) 뒤: 전용 키로 만든 클라이언트 로그 두 줄(리전마다 하나), Ergo 2채널 success, 전체 53행
+aws logs tail /ecs/autoprober --since 10m --region $REGION | grep 'dedicated ergo access key'
+# 기댓값: "Bedrock client ap-northeast-2: dedicated ergo access key ending in <끝 네 글자>"와 us-east-1 한 줄.
+#   끝 네 글자가 §4-0.7에서 저장한 키와 같다. 이 줄이 없으면 태스크에 키가 없어 태스크 역할로 호출한 것이다.
+curl -s "https://$CF_DOMAIN/api/auto-probe/latest" | jq '{n: length, ergo: [.[] | select(.model_id | test("amazon\\.ergo"))
+  | {model_id, status, error_message: (.error_message // "" | .[0:120])}]}'
+# 기댓값: n 53, ergo 2행 status "success"
+
+# 3. 전용 키 계정에서: 키가 방금 Bedrock에 쓰였는지 (값이 아니라 키 id의 사용 기록)
+AKID=$(aws iam list-access-keys --profile "$ERGO_PROFILE" --user-name bedrock-monitor-ergo --query 'AccessKeyMetadata[0].AccessKeyId' --output text)
+aws iam get-access-key-last-used --profile "$ERGO_PROFILE" --access-key-id "$AKID" --query 'AccessKeyLastUsed'
+# 기댓값: ServiceName "bedrock", LastUsedDate가 몇 분 안쪽
+
+# 4. ParityRun 수동 1회(§5-18의 6번과 같은 조회): Ergo 두 채널 broken 없음
+#   Global 지원 29, 미지원 3 / US 지원 30, 미지원 2 근처. US responses/web_search가 403 broken이면 정책의 WebSearchTool 문장을 본다.
+#   system_instructions 셀은 권한과 무관하게 가끔 broken이다(응답에 표지가 빠진다) — 다음 런에서 다시 본다.
+
+# 5. ExplorerVerify 수동 1회(§5-12의 2번, §5-18의 5번과 같은 조회): Ergo 여섯 예제 passed
+```
+
+- **실패 표지**: Ergo 두 행만 오류이고 다른 51행은 성공이면 전용 키 문제다. `UnrecognizedClientException`이나
+  `InvalidSignatureException`은 키 값이 틀렸거나 지워졌다는 뜻이고, `AccessDeniedException`은 정책이 그 호출을 허용하지 않는다는 뜻이다.
+  코드는 태스크 역할로 되돌아가지 않으므로 Ergo 오류 행이 그대로 쌓인다(`troubleshooting.md` "Amazon Ergo 1.0 전용 키").
+- 수동 프로브와 Comparison Lab은 backend 서비스 안에서 돈다. backend 로그(`/ecs/backend`)에도 같은 `dedicated ergo access key` 줄이
+  그 프로세스의 첫 Ergo 호출 때 한 번 남는다.
+- 비용: Ergo 호출 요금은 전용 키의 계정에 청구된다. `/cost` 화면은 토큰 수와 공개 단가로 계산하므로 그대로다.
+- 롤백: v2.46.0 이미지 `v0d09fbc`를 현재 `cdk/`로 배포한다. secret 두 개는 계속 주입되지만 v2.46.0 코드는 읽지 않아 Ergo가
+  태스크 역할로 돌아간다. SSM 파라미터는 지우지 않는다(`rollback.md` "v2.46.1에서 v2.46.0으로 되돌릴 때").
+
 ## 6. 후속 배포 (코드만 변경 시)
 
-⚠️ **신규 env가 추가된 릴리스(예: v2.20.0 `OPENAI_GLOBAL_BASE_URL`, v2.25.0 `OPENAI_US_BASE_URL` + `BEDROCK_OPENAI_GPT_6_ASTRA_MODEL_ID`, v2.27.0 `BEDROCK_OPENAI_GPT_6_{SOL,LUNA}_MODEL_ID`, v2.32.0 `BEDROCK_OPENAI_GPT_61_SOL_MODEL_ID`, v2.38.0 `BEDROCK_OPENAI_GPT_61_TERRA_MODEL_ID`, v2.44.0 `BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID`와 `BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID`, v2.45.0에 되살린 `BEDROCK_OPENAI_GPT_56_{SOL,TERRA,LUNA}_MODEL_ID`)에는 이미지-only
+⚠️ **신규 env가 추가된 릴리스(예: v2.20.0 `OPENAI_GLOBAL_BASE_URL`, v2.25.0 `OPENAI_US_BASE_URL` + `BEDROCK_OPENAI_GPT_6_ASTRA_MODEL_ID`, v2.27.0 `BEDROCK_OPENAI_GPT_6_{SOL,LUNA}_MODEL_ID`, v2.32.0 `BEDROCK_OPENAI_GPT_61_SOL_MODEL_ID`, v2.38.0 `BEDROCK_OPENAI_GPT_61_TERRA_MODEL_ID`, v2.44.0 `BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID`와 `BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID`, v2.45.0에 되살린 `BEDROCK_OPENAI_GPT_56_{SOL,TERRA,LUNA}_MODEL_ID`, v2.46.1의 secret `ERGO_AWS_ACCESS_KEY_ID`와 `ERGO_AWS_SECRET_ACCESS_KEY` — SSM 파라미터를 먼저 만든다, §4-0.7)에는 이미지-only
 경로(§2-1 기존 task-def 복사 재등록)를 쓰지 말 것** — 기존 task definition의 env가
 그대로 복사돼 신규 env가 누락되고, prober는 base_url env가 없으면 해당 채널을 **조용히
 skip**한다 (에러 없음, 해당 채널만 카탈로그에서 사라짐). 반드시 CDK 배포
