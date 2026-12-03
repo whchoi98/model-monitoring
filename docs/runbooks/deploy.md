@@ -1531,7 +1531,8 @@ curl -s "https://$CF_DOMAIN/api/parity/latest" | jq '[.results[] | select(.model
 - Ergo 카드는 경고색과 위험색이 자주 보인다. TTFT가 추론 시간만큼 길고 TPS가 전체 응답시간 기준이라 낮게 나온다. 임계치(ADR-029)를
   그대로 적용한 결과이고 이번에 기준을 바꾸지 않았다(ADR-041).
 - 자동 프로브 호출은 사이클마다 Ergo 2회가 늘고, 호출당 5~11초가 걸린다(wall-clock 상한 90초 안). 시간당 CP 호출(84회)은 그대로다.
-- README 스크린샷(`docs/images/ui/`)은 2026-11-21 캡처(v2.44.0) 그대로다. 운영에 Ergo가 올라간 뒤 `scripts/readme-art/capture.js`로 다시 찍는다.
+- README 스크린샷(`docs/images/ui/`)은 운영에 Ergo가 올라간 뒤 2026-12-02에 `scripts/readme-art/capture.js`로 다시 찍었다(v2.46.0, 53채널).
+  새 모델이 화면에 보여야 하는 릴리스는 배포와 첫 수집 사이클이 끝난 뒤에 찍는다.
 - 롤백 지점은 v2.45.0 이미지 `vc9e956b`(backend `:101`, frontend `:106`, `docs/reviews/2026-11-25-v245-deployment.md`)다. v2.46.0은 CDK를
   바꾸지 않았으므로 현재 `cdk/`로 그 digest를 배포한다(`rollback.md` "v2.46.0에서 v2.45.0으로 되돌릴 때").
 
