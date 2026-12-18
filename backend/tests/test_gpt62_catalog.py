@@ -99,7 +99,8 @@ def _register(monkeypatch, model_env):
 # ---------------------------------------------------------------- prober
 
 def test_gpt62_specs_come_first_astra_then_sol():
-    assert prober._OPENAI_MODEL_SPECS[:2] == [
+    # the first two entries until v2.46.x; v2.47.0 put GPT 6.3 Astra in front (test_gpt63_astra_catalog.py)
+    assert prober._OPENAI_MODEL_SPECS[1:3] == [
         ("BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID", "GPT 6.2 Astra", ("global", "us", "us-east-1")),
         ("BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID", "GPT 6.2 Sol", ("global", "us", "us-east-1")),
     ]
@@ -170,7 +171,8 @@ def test_bench_appends_gpt62_astra_then_sol_in_both_lanes(monkeypatch):
         monkeypatch.setenv(env, url)
     for env, value in _PRODUCTION_ENV.items():
         monkeypatch.setenv(env, value)
-    assert gptbench._BENCH_SPECS[-3:-1] == [  # the last entry is GPT 5.6 Terra since v2.45.0, skipped without its env
+    # the last two entries are GPT 5.6 Terra (v2.45.0) and GPT 6.3 Astra (v2.47.0), both skipped without their env
+    assert gptbench._BENCH_SPECS[-4:-2] == [
         ("GPT 6.2 Astra", "BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID", ("global", "us", "us-east-1")),
         ("GPT 6.2 Sol", "BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID", ("global", "us", "us-east-1")),
     ]
@@ -188,8 +190,8 @@ def test_bench_appends_gpt62_astra_then_sol_in_both_lanes(monkeypatch):
 
 def test_family_order_puts_gpt62_in_front_of_gpt61():
     at = FAMILY_ORDER.index("GPT 6.2 Astra")
-    # "Ergo 1.0" sits right in front since v2.46.0 (after "Nova 2.0 Lite", the v2.44.0 neighbour)
-    assert FAMILY_ORDER[at - 2:at + 3] == ("Nova 2.0 Lite", "Ergo 1.0", "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol")
+    # "GPT 6.3 Astra" sits right in front since v2.47.0 (after "Ergo 1.0", the v2.46.0 neighbour)
+    assert FAMILY_ORDER[at - 2:at + 3] == ("Ergo 1.0", "GPT 6.3 Astra", "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol")
 
 
 @pytest.mark.parametrize("family", list(MODELS))

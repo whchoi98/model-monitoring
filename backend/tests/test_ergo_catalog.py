@@ -286,8 +286,8 @@ def test_ergo_pricelist_fixture_gives_the_model_card_prices():
 def test_family_order_puts_ergo_right_after_nova():
     order = pricing_sources.FAMILY_ORDER
     assert order.index("Ergo 1.0") == order.index("Nova 2.0 Lite") + 1
-    assert order[order.index("Ergo 1.0") + 1] == "GPT 6.2 Astra"
-    assert len(order) == 19  # 18 in v2.45.0
+    assert order[order.index("Ergo 1.0") + 1] == "GPT 6.3 Astra"  # "GPT 6.2 Astra" until v2.47.0 put GPT 6.3 Astra in front
+    assert len(order) == 20  # 18 in v2.45.0, 19 in v2.46.0
     assert not pricing_sources.keeps_long_context(price_identity(E_G))  # no long-context price is stored for Ergo
 
 

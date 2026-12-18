@@ -40,6 +40,11 @@ const MODEL_COLORS: Record<string, string> = {
   "GPT 6 Luna (Global)": "bg-sky-900",
   "GPT 6 Luna (US)": "bg-sky-800",
   "GPT 6 Luna (us-east-1)": "bg-blue-900",
+  // GPT 6.3 Astra (v2.47.0) — 초록 계열(대시보드 추세 차트의 연두와 같은 쪽, 배지 텍스트는 흰색). lime 700~900은 GPT 6 Astra
+  // Global과 GPT 5.6 Terra가 쓰고 lime-600은 흰 글자 대비가 3:1 남짓이라 green 단계와 lime-950을 쓴다.
+  "GPT 6.3 Astra (Global)": "bg-green-700",
+  "GPT 6.3 Astra (US)": "bg-green-800",
+  "GPT 6.3 Astra (us-east-1)": "bg-lime-950",
   // GPT 6.2 Astra / GPT 6.2 Sol (v2.44.0) — 분홍, 주황 계열(대시보드 추세 차트와 같은 계열, 배지 텍스트는 흰색)
   "GPT 6.2 Astra (Global)": "bg-pink-600",
   "GPT 6.2 Astra (US)": "bg-pink-800",
@@ -110,7 +115,8 @@ export function extractModelName(key: string, tokens: Map<string, string>): stri
       : rawRegion === "global" ? "Global"
       : rawRegion === "us" ? "US"
       : rawRegion;
-    const fam = modelId.includes("gpt-6.2-astra") ? "GPT 6.2 Astra"
+    const fam = modelId.includes("gpt-6.3-astra") ? "GPT 6.3 Astra"
+      : modelId.includes("gpt-6.2-astra") ? "GPT 6.2 Astra"
       : modelId.includes("gpt-6.2-sol") ? "GPT 6.2 Sol"
       : modelId.includes("gpt-6.1-sol") ? "GPT 6.1 Sol"
       : modelId.includes("gpt-6.1-terra") ? "GPT 6.1 Terra"

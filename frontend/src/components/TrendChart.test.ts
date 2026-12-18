@@ -135,7 +135,7 @@ describe("trend chart line encoding", () => {
   const selection = [...defaultTrendSelection(CATALOG)];
 
   test("no two default-selected series share both colour and pattern, in either theme", () => {
-    expect(selection.length).toBeGreaterThanOrEqual(19);  // one series per family — 19 families since v2.46.0 (18 in v2.45.0, 15 in v2.44.0, 13 in v2.43.0)
+    expect(selection.length).toBeGreaterThanOrEqual(20);  // one series per family — 20 families since v2.47.0 (19 in v2.46.0, 18 in v2.45.0, 15 in v2.44.0, 13 in v2.43.0)
     for (const theme of THEMES) {
       const encodings = selection.map((name) => `${getColor(name, theme)}|${lineDash(name) ?? "solid"}`);
       expect(new Set(encodings).size).toBe(selection.length);
@@ -373,5 +373,45 @@ describe("trend chart line encoding", () => {
     }
     // a label without its own entry (a later channel of the family) falls back to the Global colour, not to Nova's
     expect(getColor("Bedrock Ergo 1.0 (ap-northeast-2)", "dark")).toBe(getColor("Bedrock Ergo 1.0 (Global)", "dark"));
+  });
+
+  test("v2.47.0 GPT 6.3 Astra channels stay clear of other models with the same pattern and keep the contrast floor", () => {
+    const family = "GPT 6.3 Astra";
+    const names = ["(Global)", "(US)", "(us-east-1)"].map((channel) => `OpenAI ${family} ${channel}`);
+    expect(names.map(lineDash)).toEqual([undefined, "6 3", "1 2 6 2"]);
+    for (const name of names) {
+      expect(CATALOG).toContain(name);
+      // GPT 6.2 Astra and GPT 6 Astra are other models: an Astra of another generation must not look alike
+      const nearest = nearestSamePattern(name, (other) => other.includes(family));
+      expect(nearest.delta, `${name} vs ${nearest.other} (${nearest.theme})`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+      for (const theme of THEMES) {
+        for (const card of CARD_BACKGROUNDS[theme]) {
+          expect(contrastRatio(getColor(name, theme), card), `${name} on ${card} (${theme})`)
+            .toBeGreaterThanOrEqual(MIN_CONTRAST[theme]);
+        }
+      }
+    }
+    // one family: one Lab hue, three distinct steps in both themes
+    const hues = names.map((name) => {
+      const [, a, b] = hexToLab(MODEL_COLORS[name]);
+      return Math.atan2(b, a) * 180 / Math.PI;
+    });
+    expect(Math.max(...hues) - Math.min(...hues)).toBeLessThan(10);
+    for (const theme of THEMES) {
+      for (const [i, first] of names.entries()) {
+        for (const second of names.slice(i + 1)) {
+          expect(distance(first, second, theme), `${first} vs ${second} (${theme})`).toBeGreaterThanOrEqual(12);
+        }
+      }
+      // the Global line is the family's default series: it keeps its distance from CP Sonnet 5.5
+      expect(distance(names[0], "Anthropic Claude Sonnet 5.5 (US)", theme), `${family} vs CP Sonnet 5.5 (${theme})`)
+        .toBeGreaterThanOrEqual(MIN_DELTA_E);
+    }
+    expect(selection).toContain(names[0]);
+    expect(selection).not.toContain("OpenAI GPT 6.2 Astra (US)");
+    // the family name is not a substring of its neighbours: an unknown channel falls back to its own Global colour,
+    // not to GPT 6.2 Astra's pink or GPT 6 Astra's green
+    expect(getColor("OpenAI GPT 6.3 Astra (us-west-2)", "dark")).toBe(getColor("OpenAI GPT 6.3 Astra (Global)", "dark"));
+    expect(getColor("OpenAI GPT 6.2 Astra (us-west-2)", "dark")).toBe(getColor("OpenAI GPT 6.2 Astra (Global)", "dark"));
   });
 });

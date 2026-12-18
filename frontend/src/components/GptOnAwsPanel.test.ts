@@ -12,6 +12,8 @@
  * "GPT 6 Astra", "GPT 6 Sol"과 섞이지 않는 것을 고정한다.
  * v2.45.0에서 GPT 5.6 Terra가 돌아왔다(사용자 요청 2026-11-25, ADR-040) — GPT 5.x 세대 묶음이 5.6 Terra 한 열로 다시 생기고,
  * 선 패턴은 예전의 실선(지금은 GPT 6.2 Astra) 대신 비어 있던 파선 "7 4"다. GPT 5.5는 빠진 그대로다.
+ * v2.47.0에서 GPT 6.3 Astra가 들어왔다(사용자 요청 2026-12-11, ADR-043) — GPT 6.x 세대 묶음의 첫 열이고, "GPT 6.2 Astra",
+ * "GPT 6 Astra"와 섞이지 않는 것을 고정한다. 선 패턴은 아홉 번째 패턴인 짧은 파선 둘 묶음 "4 3 4 9"다.
  */
 import { describe, expect, test } from "vitest";
 import type { GptBenchCard, GptBenchTrend, GptBenchTrendPoint } from "@/lib/api";
@@ -82,6 +84,20 @@ describe("familyOf", () => {
       expect(familyOf(name), name).toBe("");
     }
   });
+  test("GPT 6.3 Astra (v2.47.0) — Global, US CRIS, us-east-1 3채널, GPT 6.2 Astra나 GPT 6 Astra로 접히지 않는다", () => {
+    for (const channel of ["Global", "US", "us-east-1"]) {
+      expect(familyOf(`OpenAI GPT 6.3 Astra (${channel})`)).toBe("GPT 6.3 Astra");
+    }
+    expect(familyOf("GPT 6.3 Astra")).toBe("GPT 6.3 Astra");
+    // 비슷한 이름은 6.3 Astra가 아니다 — 스펙에 없는 6.3 Sol, 6.3 Luna, 6.3 Terra와 접두 일치
+    for (const name of ["OpenAI GPT 6.3 Sol (US)", "OpenAI GPT 6.3 Luna (US)", "OpenAI GPT 6.3 Terra (Global)",
+      "OpenAI GPT 6.3 Astral (Global)", "OpenAI GPT 6.31 Astra (US)"]) {
+      expect(familyOf(name), name).toBe("");
+    }
+    // 이웃 세대의 Astra는 그대로다
+    expect(familyOf("OpenAI GPT 6.2 Astra (Global)")).toBe("GPT 6.2 Astra");
+    expect(familyOf("OpenAI GPT 6 Astra (US)")).toBe("GPT 6 Astra");
+  });
   test("GPT 5.6 Sol/Luna는 부분 문자열 \"6 Sol\"/\"6 Luna\"에 걸려 GPT 6로 오인되지 않는다", () => {
     // GPT 5.6 Sol, Luna는 벤치 대상이 아니다 — 자기 이름으로 읽히고 GPT 6 Sol, GPT 6 Luna로 접히지 않는 것이 요점이다.
     expect(familyOf("OpenAI GPT 5.6 Sol (Global)")).toBe("GPT 5.6 Sol");
@@ -102,11 +118,12 @@ describe("familyOf", () => {
 });
 
 describe("FAMILY_DASH", () => {
-  test("벤치 family 8종의 선 패턴이 모두 다르다", () => {
+  test("벤치 family 9종의 선 패턴이 모두 다르다", () => {
     const families = FAMILY_GROUPS.flatMap((group) => group.families);
-    // v2.45.0: GPT 5.6 Terra came back (7 in v2.44.0, when GPT 6.2 Astra and GPT 6.2 Sol joined; 5 in v2.43.0 after GPT 5.6 Terra
-    // and GPT 5.5 left, 7 in v2.39.0, 8 in v2.38.0)
-    expect(families).toHaveLength(8);
+    // v2.47.0: GPT 6.3 Astra joined (8 in v2.45.0, when GPT 5.6 Terra came back; 7 in v2.44.0, when GPT 6.2 Astra and GPT 6.2 Sol
+    // joined; 5 in v2.43.0 after GPT 5.6 Terra and GPT 5.5 left, 7 in v2.39.0, 8 in v2.38.0)
+    expect(families).toHaveLength(9);
+    expect(FAMILY_DASH["GPT 6.3 Astra"]).toBe("4 3 4 9");  // 짧은 파선 둘 묶음 — 실선은 GPT 6.2 Astra가 그대로 쓴다
     expect(FAMILY_DASH["GPT 6.2 Astra"]).toBeUndefined();  // 실선 — 키는 있고 값이 없다
     expect(FAMILY_DASH["GPT 6.2 Sol"]).toBe("2 4");
     expect(FAMILY_DASH["GPT 5.6 Terra"]).toBe("7 4");  // 파선 — v2.42.x의 실선은 v2.44.0부터 GPT 6.2 Astra가 쓴다
@@ -149,16 +166,34 @@ describe("groupCardsByFamily", () => {
     expect(groups[1].columns[0].cards.map((c) => c.model_name)).toEqual(
       ["OpenAI GPT 5.6 Terra (us-east-1)", "OpenAI GPT 5.6 Terra (Global)"]);
     expect(groups[0].columns.map((column) => column.family)).toEqual(
-      ["GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol", "GPT 6 Luna"]);
+      ["GPT 6.3 Astra", "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol", "GPT 6 Luna"]);
     // 열 안에서는 입력(API 응답) 순서를 그대로 유지한다 — 여기서 재정렬하지 않는다(US가 Global보다 앞선 입력 그대로).
-    expect(groups[0].columns[5].cards.map((c) => c.model_name)).toEqual([
+    expect(groups[0].columns[6].cards.map((c) => c.model_name)).toEqual([
       "OpenAI GPT 6 Sol (US)", "OpenAI GPT 6 Sol (Global)",
     ]);
-    for (const index of [0, 1, 2, 3, 4]) expect(groups[0].columns[index].cards).toEqual([]);
+    for (const index of [0, 1, 2, 3, 4, 5]) expect(groups[0].columns[index].cards).toEqual([]);
     expect(other).toEqual([]);
   });
 
-  test("GPT 6.2 Astra, GPT 6.2 Sol 카드는 GPT 6.x 세대 첫 두 열에 모인다 (v2.44.0)", () => {
+  test("GPT 6.3 Astra 카드는 GPT 6.x 세대 첫 열에 모인다 (v2.47.0)", () => {
+    const { groups, other } = groupCardsByFamily([
+      card("OpenAI GPT 6.2 Astra (Global)", "GPT 6.2 Astra"),
+      card("OpenAI GPT 6.3 Astra (Global)", "GPT 6.3 Astra"),
+      card("OpenAI GPT 6.3 Astra (US)", "GPT 6.3 Astra"),
+      card("OpenAI GPT 6 Astra (Global)", "GPT 6 Astra"),
+      card("OpenAI GPT 6.3 Astra (us-east-1)", "GPT 6.3 Astra"),
+    ]);
+    expect(groups[0].columns[0].family).toBe("GPT 6.3 Astra");
+    expect(groups[0].columns[0].cards.map((c) => c.model_name)).toEqual([
+      "OpenAI GPT 6.3 Astra (Global)", "OpenAI GPT 6.3 Astra (US)", "OpenAI GPT 6.3 Astra (us-east-1)",
+    ]);
+    // 이름이 비슷한 다른 세대의 Astra는 자기 열에 그대로 있다
+    expect(groups[0].columns[1].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6.2 Astra (Global)"]);
+    expect(groups[0].columns[5].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6 Astra (Global)"]);
+    expect(other).toEqual([]);
+  });
+
+  test("GPT 6.2 Astra, GPT 6.2 Sol 카드는 GPT 6.3 Astra 다음 두 열에 모인다 (v2.44.0, v2.46.x까지 첫 두 열)", () => {
     const { groups, other } = groupCardsByFamily([
       card("OpenAI GPT 6 Astra (Global)", "GPT 6 Astra"),
       card("OpenAI GPT 6.2 Sol (Global)", "GPT 6.2 Sol"),
@@ -167,14 +202,14 @@ describe("groupCardsByFamily", () => {
       card("OpenAI GPT 6.2 Astra (us-east-1)", "GPT 6.2 Astra"),
       card("OpenAI GPT 6 Sol (Global)", "GPT 6 Sol"),
     ]);
-    expect(groups[0].columns.slice(0, 2).map((column) => column.family)).toEqual(["GPT 6.2 Astra", "GPT 6.2 Sol"]);
-    expect(groups[0].columns[0].cards.map((c) => c.model_name)).toEqual([
+    expect(groups[0].columns.slice(1, 3).map((column) => column.family)).toEqual(["GPT 6.2 Astra", "GPT 6.2 Sol"]);
+    expect(groups[0].columns[1].cards.map((c) => c.model_name)).toEqual([
       "OpenAI GPT 6.2 Astra (Global)", "OpenAI GPT 6.2 Astra (US)", "OpenAI GPT 6.2 Astra (us-east-1)",
     ]);
-    expect(groups[0].columns[1].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6.2 Sol (Global)"]);
+    expect(groups[0].columns[2].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6.2 Sol (Global)"]);
     // 이름이 비슷한 GPT 6 Astra, GPT 6 Sol은 자기 열에 그대로 있다
-    expect(groups[0].columns[4].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6 Astra (Global)"]);
-    expect(groups[0].columns[5].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6 Sol (Global)"]);
+    expect(groups[0].columns[5].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6 Astra (Global)"]);
+    expect(groups[0].columns[6].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6 Sol (Global)"]);
     expect(other).toEqual([]);
   });
 
@@ -185,10 +220,10 @@ describe("groupCardsByFamily", () => {
       card("OpenAI GPT 6.1 Sol (US)", "GPT 6.1 Sol"),
       card("OpenAI GPT 6.1 Sol (us-east-1)", "GPT 6.1 Sol"),
     ]);
-    expect(groups[0].columns[2].cards.map((c) => c.model_name)).toEqual([
+    expect(groups[0].columns[3].cards.map((c) => c.model_name)).toEqual([
       "OpenAI GPT 6.1 Sol (Global)", "OpenAI GPT 6.1 Sol (US)", "OpenAI GPT 6.1 Sol (us-east-1)",
     ]);
-    expect(groups[0].columns[5].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6 Sol (Global)"]);
+    expect(groups[0].columns[6].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6 Sol (Global)"]);
     expect(other).toEqual([]);
   });
 
@@ -199,11 +234,11 @@ describe("groupCardsByFamily", () => {
       card("OpenAI GPT 6.1 Terra (US)", "GPT 6.1 Terra"),
       card("OpenAI GPT 6.1 Terra (us-east-1)", "GPT 6.1 Terra"),
     ]);
-    expect(groups[0].columns[3].family).toBe("GPT 6.1 Terra");
-    expect(groups[0].columns[3].cards.map((c) => c.model_name)).toEqual([
+    expect(groups[0].columns[4].family).toBe("GPT 6.1 Terra");
+    expect(groups[0].columns[4].cards.map((c) => c.model_name)).toEqual([
       "OpenAI GPT 6.1 Terra (Global)", "OpenAI GPT 6.1 Terra (US)", "OpenAI GPT 6.1 Terra (us-east-1)",
     ]);
-    expect(groups[0].columns[4].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6 Astra (Global)"]);
+    expect(groups[0].columns[5].cards.map((c) => c.model_name)).toEqual(["OpenAI GPT 6 Astra (Global)"]);
     expect(other).toEqual([]);
   });
 

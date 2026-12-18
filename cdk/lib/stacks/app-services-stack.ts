@@ -237,6 +237,10 @@ export class AppServicesStack extends cdk.Stack {
       // 건너뛰므로 scheduler-stack.ts와 함께 배포한다 (ADR-039).
       BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID: "openai.gpt-6.2-astra",
       BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID: "openai.gpt-6.2-sol",
+      // GPT-6.3 Astra (v2.47.0, 2026-12-11 사용자 요청) — 같은 3채널(Global, US, Mantle us-east-1). 프로파일 id는 prober가
+      // 파생한다. 없으면 prober와 gptbench가 3채널을 조용히 건너뛰므로 scheduler-stack.ts와 함께 배포한다. 2026-12-11에는
+      // 이 계정의 GPT 6.3 Astra 할당량이 0 TPM이라 세 채널 모두 429였다 — 할당량이 생긴 뒤에 배포한다 (ADR-043).
+      BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID: "openai.gpt-6.3-astra",
       // 1P direct model id — v2.43.0부터 없다(prober._OPENAI_1P_MODEL_SPECS가 비었다). 1P를 다시 쓰면 그 스펙의
       // env를 여기와 scheduler-stack.ts buildTaskDef에 ENABLE_OPENAI_1P 조건으로 더한다.
     };

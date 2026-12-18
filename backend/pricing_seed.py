@@ -36,6 +36,9 @@ v2.45.0: 사용자 요청(2026-11-25)으로 GPT 5.6 Sol, Terra, Luna 6채널(Glo
 v2.46.0: 사용자 요청(2026-12-02)으로 Amazon Ergo 1.0 2채널(Global, US)을 더했다(ADR-041). agreement offer가 없는 모델이라 Nova처럼
 AWS Price List에서 읽는다 — Global 1 / 3(APN2 …-global-standard), US 1.1 / 3.3(USE1 …-standard), 캐시 읽기 0.03 / 0.033,
 30분 캐시 쓰기 1.25 / 1.375. 활성 53채널, offer FM 17개, Price List 출처 3개, openai-list 10개, 합계 63채널.
+v2.47.0: 사용자 요청(2026-12-11)으로 GPT 6.3 Astra 3채널(Global, US, us-east-1)과 openai-list:gpt-6.3-astra를 더했다(ADR-043).
+2026-12-11 오퍼(offer-o2oyxix362ndg)와 OpenAI 문서의 값이 GPT 6.2 Astra와 같다 — Global 8 / 40, US와 in-region 8.8 / 44.
+활성 56채널, offer FM 18개, Price List 출처 3개, openai-list 11개, 합계 67채널.
 """
 
 import logging
@@ -65,6 +68,7 @@ SEED_SOURCE_DATES: dict[str, date] = {
     offer_source_id("offer-agsprgw6z3dg6"): date(2026, 11, 9),  # Claude Fable 5.2 (v2.41.0)
     offer_source_id("offer-i5wczxyjg7weu"): date(2026, 11, 17),  # GPT 6.2 Astra (v2.44.0)
     offer_source_id("offer-7vsvjk6xmsl7c"): date(2026, 11, 17),  # GPT 6.2 Sol (v2.44.0)
+    offer_source_id("offer-o2oyxix362ndg"): date(2026, 12, 11),  # GPT 6.3 Astra (v2.47.0)
     # GPT 5.6 Sol, Terra, Luna (v2.45.0 복귀) — 2026-11-25에 오퍼를 다시 확인했다(값은 v2.42.x seed와 같다)
     offer_source_id("offer-gnqokrqqvdbgw"): date(2026, 11, 25),
     offer_source_id("offer-3dvyrx3okd4lq"): date(2026, 11, 25),
@@ -96,6 +100,7 @@ _CLAUDE: dict[str, tuple[str, float, float, float, float, tuple[str, ...]]] = {
 # OpenAI FM id → (offerId, US CRIS와 in-region in, out, Global in, out, 채널 리전)
 # 채널 리전은 prober._OPENAI_MODEL_SPECS와 같다 — Mantle 인리전은 us-east-1만(v2.38.0, tests가 고정).
 _OPENAI: dict[str, tuple[str, float, float, float | None, float | None, tuple[str, ...]]] = {
+    "openai.gpt-6.3-astra": ("offer-o2oyxix362ndg", 8.8, 44.0, 8.0, 40.0, ("global", "us", "us-east-1")),  # v2.47.0
     "openai.gpt-6.2-astra": ("offer-i5wczxyjg7weu", 8.8, 44.0, 8.0, 40.0, ("global", "us", "us-east-1")),  # v2.44.0
     "openai.gpt-6.2-sol": ("offer-7vsvjk6xmsl7c", 2.2, 11.0, 2.0, 10.0, ("global", "us", "us-east-1")),  # v2.44.0
     "openai.gpt-6.1-sol": ("offer-wbhj4kycntgkk", 2.2, 11.0, 2.0, 10.0, ("global", "us", "us-east-1")),
@@ -123,7 +128,7 @@ def _openai_seed(fm: str, region: str, spec: tuple) -> tuple[str, tuple[float, f
     return mid, (r_in, r_out, src)
 
 
-# model_id → (input, output, source_id) — CP를 뺀 활성 46채널(v2.46.0, v2.45.0은 44, v2.44.0은 38, v2.43.0은 32)
+# model_id → (input, output, source_id) — CP를 뺀 활성 49채널(v2.47.0, v2.46.0은 46, v2.45.0은 44, v2.44.0은 38, v2.43.0은 32)
 SEED: dict[str, tuple[float, float, str]] = {
     **{_claude_channel_id(fm, ch): ((g_in, g_out) if ch == "global" else (r_in, r_out)) + (offer_source_id(o),)
        for fm, (o, g_in, g_out, r_in, r_out, channels) in _CLAUDE.items() for ch in channels},
@@ -151,6 +156,7 @@ CP_SEED: dict[str, tuple[float, float, str]] = {
 OPENAI_LIST_SEED: dict[str, tuple[float, float, str]] = {
     fk: (i, o, OPENAI_SOURCE_ID)
     for fk, i, o in (
+        ("gpt-6.3-astra", 8.0, 40.0),  # v2.47.0, 2026-12-11 문서
         ("gpt-6.2-astra", 8.0, 40.0), ("gpt-6.2-sol", 2.0, 10.0),  # v2.44.0, 2026-11-17 문서
         ("gpt-6.1-sol", 2.0, 10.0), ("gpt-6.1-terra", 1.0, 5.0), ("gpt-6-astra", 10.0, 50.0), ("gpt-6-sol", 2.0, 10.0),
         ("gpt-6-luna", 0.1, 0.5),
@@ -196,6 +202,8 @@ _CP_LONG: dict[str, tuple[float, float, float, float]] = {"claude-haiku-5-5": (0
 # OpenAI FM id → (standard = US CRIS와 모든 in-region, global = Global CRIS), 각각 _GPT_FIELDS 순서.
 # 캐시 쓰기 = offer cache_write_tokens_30m, 1시간 캐시 쓰기 없음. global이 None인 패밀리는 Global 채널이 없다(v2.42.0까지 GPT 5.5).
 _OPENAI_EXTRA: dict[str, tuple[tuple, tuple | None]] = {
+    # GPT 6.3 Astra: 2026-12-11 오퍼(offer-o2oyxix362ndg) — GPT 6.2 Astra 오퍼와 같은 값, 긴 컨텍스트 출력 66 / 60 > 44 / 40
+    "openai.gpt-6.3-astra": ((0.44, 11.0, 17.6, 66.0, 0.88, 22.0), (0.4, 10.0, 16.0, 60.0, 0.8, 20.0)),
     # GPT 6.2 Astra, GPT 6.2 Sol: 2026-11-17 오퍼(offer-i5wczxyjg7weu, offer-7vsvjk6xmsl7c) — 긴 컨텍스트 출력이 짧은 컨텍스트보다
     # 높아 정상값(Astra 66 / 60 > 44 / 40, Sol 16.5 / 15 > 11 / 10)
     "openai.gpt-6.2-astra": ((0.44, 11.0, 17.6, 66.0, 0.88, 22.0), (0.4, 10.0, 16.0, 60.0, 0.8, 20.0)),
@@ -215,6 +223,7 @@ _OPENAI_EXTRA: dict[str, tuple[tuple, tuple | None]] = {
 }
 # OpenAI 공식 가격(openai-list:<family_key>) — OpenAI 문서 "### Standard pricing data" 첫 표, _GPT_FIELDS 순서
 _OPENAI_LIST_EXTRA: dict[str, tuple] = {
+    "gpt-6.3-astra": (0.4, 10.0, 16.0, 60.0, 0.8, 20.0),  # v2.47.0, 2026-12-11 문서 — 캐시 쓰기는 "30m write" 열
     # v2.44.0, 2026-11-17 문서 — 캐시 쓰기는 "30m write" 열(Short context 30m write, Long context 30m write)
     "gpt-6.2-astra": (0.4, 10.0, 16.0, 60.0, 0.8, 20.0),
     "gpt-6.2-sol": (0.1, 2.5, 4.0, 15.0, 0.2, 5.0),
@@ -253,7 +262,7 @@ def _openai_channel_id(fm: str, region: str) -> str:
     return f"openai:{region}:{region}.{fm}" if region in ("global", "us") else f"openai:{region}:{fm}"
 
 
-# model_id → 확장 필드 — CP와 OpenAI 공식 가격을 뺀 활성 46채널(SEED와 같은 키)
+# model_id → 확장 필드 — CP와 OpenAI 공식 가격을 뺀 활성 49채널(SEED와 같은 키)
 _SEED_EXTRA: dict[str, dict[str, float | None]] = {
     **{_claude_channel_id(fm, ch): {**_extra(_CACHE_FIELDS, g if ch == "global" else r),
                                     **_long_extra(_CLAUDE_LONG.get(fm, (None, None))[0 if ch == "global" else 1])}

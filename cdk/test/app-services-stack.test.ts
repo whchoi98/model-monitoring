@@ -219,6 +219,12 @@ describe("AppServicesStack", () => {
         Environment: Match.arrayWith([Match.objectLike({ Name: name, Value: value })]) })]) }));
   });
 
+  it("backend env에 GPT-6.3 Astra model id가 주입된다 (v2.47.0)", () => {
+    template.hasResourceProperties("AWS::ECS::TaskDefinition", Match.objectLike({
+      ContainerDefinitions: Match.arrayWith([Match.objectLike({ Name: "backend",
+        Environment: Match.arrayWith([Match.objectLike({ Name: "BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID", Value: "openai.gpt-6.3-astra" })]) })]) }));
+  });
+
   it("backend env에 GPT 5.4 model id가 없다 (v2.39.0 — 모니터링에서 뺐다)", () => {
     const backend = Object.values(template.findResources("AWS::ECS::TaskDefinition"))
       .flatMap((r: any) => r.Properties.ContainerDefinitions).filter((c: any) => c.Name === "backend");

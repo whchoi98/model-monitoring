@@ -243,12 +243,12 @@ def test_production_notes_cite_the_official_pricing_references():
 
 
 def _production_payload(notes):
-    """build_pricing_payload on the real seeds of the 53 active channels plus the 10 OpenAI official prices (v2.46.0)."""
+    """build_pricing_payload on the real seeds of the 56 active channels plus the 11 OpenAI official prices (v2.47.0)."""
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     models.Base.metadata.create_all(engine)
     active = active_channels(ACTIVE_MODELS, [])
-    assert len(active) == 63
-    assert pricing_seed.ensure_seed(engine, active) == 63
+    assert len(active) == 67
+    assert pricing_seed.ensure_seed(engine, active) == 67
     try:
         with sessionmaker(bind=engine)() as session, pytest.MonkeyPatch.context() as mp:
             mp.setattr(pricing_sources, "PRICE_NOTES", notes)
@@ -274,27 +274,27 @@ def test_production_references_list_only_cited_sources():
     # - the Claude Opus 4.7, Opus 4.6, Sonnet 4.6, Haiku 4.5 and GPT 5.4 offers (v2.39.0), + the Claude Fable 5.2 offer (v2.41.0),
     # - the Claude Fable 5 offer (v2.42.0), - the Claude Opus 4.8, GPT 5.6 Sol, Terra, Luna and GPT 5.5 offers (v2.43.0),
     # + the GPT 6.2 Astra and GPT 6.2 Sol offers (v2.44.0), + the GPT 5.6 Sol, Terra and Luna offers again (v2.45.0),
-    # + the two Amazon Ergo 1.0 Price List sources, one per channel (v2.46.0)
-    assert len(kinds) == 22
+    # + the two Amazon Ergo 1.0 Price List sources, one per channel (v2.46.0), + the GPT 6.3 Astra offer (v2.47.0)
+    assert len(kinds) == 23
     assert {k: kinds.count(k) for k in set(kinds)} == {
-        "agreement_offer": 17, "price_list": 3, "anthropic_doc": 1, "openai_doc": 1}
+        "agreement_offer": 18, "price_list": 3, "anthropic_doc": 1, "openai_doc": 1}
     titles = [r["title_en"] for r in payload["references"] if r["kind"] == "price_list"]
     assert [t.rsplit("(", 1)[1] for t in titles] == ["Nova 2.0 Lite)", "Ergo 1.0)", "Ergo 1.0)"]  # table order
 
 
 def test_production_manual_note_is_numbered_right_after_the_cited_sources():
-    note = {**ds.MANUAL_NOTE, "family_key": "gpt-6-luna", "prior_price": {}}  # GPT 5.5 until v2.42.x (21 until v2.45.0)
+    note = {**ds.MANUAL_NOTE, "family_key": "gpt-6-luna", "prior_price": {}}  # GPT 5.5 until v2.42.x (21 until v2.45.0, 23 until v2.47.0)
     payload = _production_payload([*pricing_sources.PRICE_NOTES, note])
     _assert_every_reference_is_cited(payload)
-    assert [(r["n"], r["id"], r["kind"]) for r in payload["references"][-1:]] == [(23, "note:gpt-6-luna", "manual_note")]
+    assert [(r["n"], r["id"], r["kind"]) for r in payload["references"][-1:]] == [(24, "note:gpt-6-luna", "manual_note")]
 
 
 def test_production_payload_shows_the_v2_32_channels():
     payload = _production_payload(pricing_sources.PRICE_NOTES)
     order = [f["family_key"] for f in payload["families"]]
     assert order.index("claude-sonnet-5-5") + 1 == order.index("claude-sonnet-5")
-    # v2.44.0: GPT 6.2 Astra and GPT 6.2 Sol lead the OpenAI table (GPT 6.1 Sol was first until v2.43.x)
-    assert [f["family_key"] for f in payload["families"] if f["provider"] == "openai"][0] == "gpt-6.2-astra"
+    # v2.47.0: GPT 6.3 Astra leads the OpenAI table (GPT 6.2 Astra since v2.44.0, GPT 6.1 Sol until v2.43.x)
+    assert [f["family_key"] for f in payload["families"] if f["provider"] == "openai"][:2] == ["gpt-6.3-astra", "gpt-6.2-astra"]
     opus5 = _family(payload, "claude-opus-5")["tiers"]
     (seoul,) = opus5["in_region"]
     assert (seoul["regions"], seoul["input"], seoul["output"], seoul["cache_read"], seoul["cache_write"],
@@ -310,7 +310,15 @@ def test_production_payload_shows_the_v2_32_channels():
     assert g61["openai_list"]["long"] == {"input": 4, "output": 15, "cache_read": 0.2, "cache_write": 5}
     # GPT 6.1 Terra (v2.38.0): right after 6.1 Sol, and its offer's long context is plausible, so every tier keeps it
     openai = [f["family_key"] for f in payload["families"] if f["provider"] == "openai"]
-    assert openai[:4] == ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra"]
+    assert openai[:5] == ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra"]
+    # GPT 6.3 Astra (v2.47.0): the same prices as GPT 6.2 Astra on every tier, cited from its own offer
+    a63 = _family(payload, "gpt-6.3-astra")["tiers"]
+    (a63_e1,) = a63["in_region"]
+    assert (a63["global"]["input"], a63["global"]["output"], a63["us"]["input"], a63["us"]["output"],
+            a63_e1["input"], a63_e1["output"], a63["openai_list"]["input"], a63["openai_list"]["output"]) == (
+                8, 40, 8.8, 44, 8.8, 44, 8, 40)
+    assert a63["global"]["long"] == {"input": 16, "output": 60, "cache_read": 0.8, "cache_write": 20}
+    assert a63_e1["long"] == {"input": 17.6, "output": 66, "cache_read": 0.88, "cache_write": 22}
     # GPT 6.2 Astra and GPT 6.2 Sol (v2.44.0): both offers' long context is plausible, so every tier keeps it
     a62 = _family(payload, "gpt-6.2-astra")["tiers"]
     (a62_e1,) = a62["in_region"]
@@ -327,6 +335,7 @@ def test_production_payload_shows_the_v2_32_channels():
                 2, 10, 2.2, 11, 2.2, 11, 2, 10)
     assert s62["us"]["long"] == {"input": 4.4, "output": 16.5, "cache_read": 0.22, "cache_write": 5.5}
     assert a62["global"]["footnotes"] != s62["global"]["footnotes"]  # one offer per model
+    assert a63["global"]["footnotes"] != a62["global"]["footnotes"]
     t61 = _family(payload, "gpt-6.1-terra")["tiers"]
     (t61_e1,) = t61["in_region"]
     assert (t61["global"]["input"], t61["global"]["output"], t61["us"]["input"], t61["us"]["output"],
@@ -363,7 +372,7 @@ def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_c
     old = {m: i for m, i in active.items()
            if m not in V2_32_NEW_CHANNELS | V2_33_NEW_CHANNELS
            and i.family_key not in ("gpt-6.1-sol", "gpt-6.1-terra", "claude-fable-5-2", "gpt-6.2-astra", "gpt-6.2-sol",
-                                    "ergo-1.0")}
+                                    "ergo-1.0", "gpt-6.3-astra")}
     # v2.39.0 catalog: the retired Mantle us-east-2/us-west-2 channels (v2.38.0) and the five families left out in
     # v2.39.0 are not active at all, and neither are Claude Fable 5 (v2.42.0), Claude Opus 4.8 and GPT 5.5 (v2.43.0) —
     # they have no seed any more. GPT 5.6 Sol, Terra and Luna are back since v2.45.0 (six channels and three OpenAI
@@ -379,8 +388,8 @@ def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_c
             s.commit()
         # the upgrade: backend lifespan seeds the new rows (8 + 4 v2.33.0 + 4 v2.38.0 GPT 6.1 Terra + 3 v2.41.0 Fable 5.2
         # + 8 v2.44.0 GPT 6.2 Astra and GPT 6.2 Sol: three channels and one OpenAI official price each
-        # + 2 v2.46.0 Amazon Ergo 1.0)
-        assert pricing_seed.ensure_seed(engine, active) == 29
+        # + 2 v2.46.0 Amazon Ergo 1.0 + 4 v2.47.0 GPT 6.3 Astra: three channels and its OpenAI official price)
+        assert pricing_seed.ensure_seed(engine, active) == 33
         with Session() as s:
             payload = build_pricing_payload(s, active, now=datetime(2026, 9, 30, 13, 0, tzinfo=timezone.utc))
     finally:
@@ -388,7 +397,7 @@ def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_c
 
     _assert_every_reference_is_cited(payload)
     as_of = {r["id"]: r["as_of"] for r in payload["references"]}
-    assert len(as_of) == 22
+    assert len(as_of) == 23
     assert as_of.pop("offer:offer-5fu2rhus3byrs") == "2026-09-30"  # Claude Sonnet 5.5
     assert as_of.pop("offer:offer-u3aih6zr7uw5u") == "2026-10-07"  # Claude Haiku 5.5 (v2.33.0)
     assert as_of.pop("offer:offer-wbhj4kycntgkk") == "2026-09-30"  # GPT 6.1 Sol
@@ -399,6 +408,7 @@ def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_c
     # Amazon Ergo 1.0 (v2.46.0) — its two Price List sources
     assert as_of.pop("pricelist:APN2-amazon.ergo-1.0-mantle-input-tokens-global-standard") == "2026-12-02"
     assert as_of.pop("pricelist:USE1-amazon.ergo-1.0-mantle-input-tokens-standard") == "2026-12-02"
+    assert as_of.pop("offer:offer-o2oyxix362ndg") == "2026-12-11"  # GPT 6.3 Astra (v2.47.0)
     # incl. the offers and docs the other new rows cite, and the three GPT 5.6 offers: the sync observed them, so its date
     # wins over their SEED_SOURCE_DATES entry (2026-11-25)
     assert set(as_of.values()) == {"2026-09-29"}

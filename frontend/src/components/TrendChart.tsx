@@ -75,6 +75,13 @@ export const MODEL_COLORS: Record<string, string> = {
   "Anthropic Claude Sonnet 5.5 (US)": "#e098d0",
   "Anthropic Claude Sonnet 5 (US)": "#4338ca",
   "Anthropic Claude Haiku 5.5 (US)": "#ddbb11",
+  // GPT 6.3 Astra (v2.47.0) — Global CRIS / US CRIS / us-east-1 인리전 3채널. 연두 계열 한 패밀리(Global 선명한 연두 실선, US 옅은
+  // 연두 파선, us-east-1 짙은 이끼색 일점쇄선 — 같은 패턴 최근접 ΔE 19.6, 15.4, 15.6, Lab 색조 차이 7.2°). 실선 자리는 연두, 회갈색,
+  // 연보라 구간만 15 이상이 나왔고 그중 연두가 가장 멀다. 패턴이 다른 GPT 5.6 Terra us-east-1(라임 일점쇄선)과는 ΔE 7.0,
+  // Nova US(라임 파선)와는 11.3이다 — 색만으로는 가깝고 선 패턴으로 구분한다.
+  "OpenAI GPT 6.3 Astra (Global)": "#9dff00",
+  "OpenAI GPT 6.3 Astra (US)": "#ddf1c6",
+  "OpenAI GPT 6.3 Astra (us-east-1)": "#4d7000",
   // GPT 6.2 Astra (v2.44.0) — Global CRIS / US CRIS / us-east-1 인리전 3채널. 분홍 계열 한 패밀리(Global 진분홍 실선, US 옅은 분홍
   // 파선, us-east-1 자두색 일점쇄선 — 같은 패턴 최근접 ΔE 16.6, 17.1, 17.2). Opus의 장미색, CP Sonnet 5.5 자홍과 15 이상 떨어진다.
   "OpenAI GPT 6.2 Astra (Global)": "#ff1fa5",
@@ -132,6 +139,7 @@ const FAMILY_FALLBACK: [string, string][] = [
   ["Haiku 5.5", "#aa5533"],
   ["Nova", "#84cc16"],
   ["Ergo 1.0", "#c0c080"],
+  ["GPT 6.3 Astra", "#9dff00"],
   ["GPT 6.2 Astra", "#ff1fa5"],
   ["GPT 6.2 Sol", "#ff5500"],
   ["GPT 6.1 Sol", "#d9b40f"],

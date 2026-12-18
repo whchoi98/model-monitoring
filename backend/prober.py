@@ -417,7 +417,13 @@ _OPENAI_PSEUDO_REGIONS: dict[str, tuple[str, str]] = {
 # GPT 6.2 Astra, GPT 6.2 Sol (v2.44.0, 2026-11-17 사용자 요청, ADR-039): Global CRIS, US CRIS, Mantle us-east-1 모두 첫 호출부터
 # 200이었다(401 과도 상태 없음). Mantle us-east-2/us-west-2는 호출하지 않았다(Mantle 인리전은 us-east-1만 쓴다).
 # "gpt-6.2-astra"는 "gpt-6-astra"를, "GPT 6.2 Astra"는 "GPT 6 Astra"를 포함하지 않아 substring 규칙이 겹치지 않는다(Sol도 같다).
+# GPT 6.3 Astra (v2.47.0, 2026-12-11 사용자 요청, ADR-043): GPT 6.2 Astra와 같은 세 채널이고 목록 첫 항목이다. FM은 서울과
+# us-east-1에서 ACTIVE(INFERENCE_PROFILE 전용), 프로파일은 서울 global., us-east-1 us.과 global.이다. 2026-12-11에는 세 채널
+# 모두 429였다 — 이 계정에 적용된 GPT 6.3 Astra 할당량이 Global CRIS와 US CRIS 모두 0 TPM이고(AWS 기본값 2,000,000),
+# Mantle us-east-1도 429 "Rate limit exceeded: tpm (InputTokens)"였다. 할당량이 생기기 전에 배포하면 세 채널이 매 회차
+# 오류 행이다. "gpt-6.3-astra"와 "GPT 6.3 Astra"도 다른 Astra의 id와 라벨을 포함하지 않는다.
 _OPENAI_MODEL_SPECS: list[tuple[str, str, tuple[str, ...]]] = [
+    ("BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID", "GPT 6.3 Astra", ("global", "us", "us-east-1")),
     ("BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID", "GPT 6.2 Astra", ("global", "us", "us-east-1")),
     ("BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID", "GPT 6.2 Sol", ("global", "us", "us-east-1")),
     ("BEDROCK_OPENAI_GPT_61_SOL_MODEL_ID", "GPT 6.1 Sol", ("global", "us", "us-east-1")),

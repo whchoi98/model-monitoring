@@ -5,7 +5,7 @@
 Haiku 4.5(Global, US, CP)와 GPT 5.4(us-east-1) 12채널 + v2.41.0 Claude Fable 5.2(Global, US, CP) − v2.42.0 Claude Fable 5(Global, US, CP) − v2.43.0 Claude Opus 4.8(Global, US, CP),
 GPT 5.6 Sol, Terra, Luna(Global, us-east-1)와 GPT 5.5(us-east-1) 10채널 + v2.44.0 GPT 6.2 Astra, GPT 6.2 Sol(Global, US,
 us-east-1) 6채널 + v2.45.0 GPT 5.6 Sol, Terra, Luna(Global, us-east-1) 6채널 복귀 + v2.46.0 Amazon Ergo 1.0(Global, US) 2채널
-= 활성 53채널. 수집 대상 아님."""
++ v2.47.0 GPT 6.3 Astra(Global, US, us-east-1) 3채널 = 활성 56채널. 수집 대상 아님."""
 
 _GU = ("global", "us")
 _CLAUDE = [  # (FM id, family_key, family, Bedrock 채널) — global/us는 CRIS 프로파일, AWS 리전은 in-region 온디맨드
@@ -25,6 +25,7 @@ _CP_IDS = {
     "claude-sonnet-5-5": "claude-sonnet-5-5", "claude-sonnet-5": "claude-sonnet-5", "claude-haiku-5-5": "claude-haiku-5-5",
 }
 _OPENAI = [  # (FM id, family_key, family, channels) — prober _OPENAI_MODEL_SPECS와 같은 리전(Mantle 인리전 us-east-1만, v2.38.0)
+    ("openai.gpt-6.3-astra", "gpt-6.3-astra", "GPT 6.3 Astra", ("global", "us", "us-east-1")),  # v2.47.0
     ("openai.gpt-6.2-astra", "gpt-6.2-astra", "GPT 6.2 Astra", ("global", "us", "us-east-1")),  # v2.44.0
     ("openai.gpt-6.2-sol", "gpt-6.2-sol", "GPT 6.2 Sol", ("global", "us", "us-east-1")),  # v2.44.0
     ("openai.gpt-6.1-sol", "gpt-6.1-sol", "GPT 6.1 Sol", ("global", "us", "us-east-1")),

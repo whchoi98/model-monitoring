@@ -27,10 +27,11 @@ PROVIDER_ORDER: tuple[str, ...] = ("anthropic", "openai", "amazon")  # /pricing 
 # v2.44.0: GPT 6.2 Astra, GPT 6.2 Sol을 GPT 6.1 Sol 앞에 더했다(2026-11-17, ADR-039).
 # v2.45.0: GPT 5.6 Sol, Terra, Luna를 예전 자리(GPT 6 Luna 뒤)에 되살렸다(2026-11-25, ADR-040).
 # v2.46.0: Ergo 1.0을 Nova 2.0 Lite 바로 뒤에 더했다(2026-12-02, ADR-041) — 두 패밀리가 Amazon 묶음이다.
+# v2.47.0: GPT 6.3 Astra를 GPT 6.2 Astra 앞에 더했다(2026-12-11, ADR-043).
 FAMILY_ORDER: tuple[str, ...] = (
     "Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.5", "Claude Opus 5",
-    "Claude Sonnet 5.5", "Claude Sonnet 5", "Claude Haiku 5.5", "Nova 2.0 Lite", "Ergo 1.0", "GPT 6.2 Astra", "GPT 6.2 Sol",
-    "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol", "GPT 6 Luna",
+    "Claude Sonnet 5.5", "Claude Sonnet 5", "Claude Haiku 5.5", "Nova 2.0 Lite", "Ergo 1.0", "GPT 6.3 Astra",
+    "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol", "GPT 6 Luna",
     "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna",
 )
 
@@ -101,6 +102,7 @@ _PRICELIST_MODEL_IDS: dict[str, tuple[str, str, str, str]] = {
 }
 # OpenAI offer FM id(= Mantle in-region id) → (family_key, family)
 _OPENAI_FM: dict[str, tuple[str, str]] = {
+    "openai.gpt-6.3-astra": ("gpt-6.3-astra", "GPT 6.3 Astra"),  # v2.47.0
     "openai.gpt-6.2-astra": ("gpt-6.2-astra", "GPT 6.2 Astra"), "openai.gpt-6.2-sol": ("gpt-6.2-sol", "GPT 6.2 Sol"),  # v2.44.0
     "openai.gpt-6.1-sol": ("gpt-6.1-sol", "GPT 6.1 Sol"), "openai.gpt-6.1-terra": ("gpt-6.1-terra", "GPT 6.1 Terra"),
     "openai.gpt-6-astra": ("gpt-6-astra", "GPT 6 Astra"), "openai.gpt-6-sol": ("gpt-6-sol", "GPT 6 Sol"),

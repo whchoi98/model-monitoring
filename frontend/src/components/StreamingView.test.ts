@@ -57,6 +57,14 @@ describe("extractModelName", () => {
     expect(name("openai:us:us.openai.gpt-6-sol:1")).toBe("GPT 6 Sol (US)");
     expect(name("openai:us-east-1:openai.gpt-6.1-sol:1")).toBe("GPT 6.1 Sol (us-east-1)");
   });
+  test("GPT 6.3 Astra 3채널(v2.47.0)은 GPT 6.2 Astra, GPT 6 Astra와 구분된다", () => {
+    expect(name("openai:global:global.openai.gpt-6.3-astra:1")).toBe("GPT 6.3 Astra (Global)");
+    expect(name("openai:us:us.openai.gpt-6.3-astra:1")).toBe("GPT 6.3 Astra (US)");
+    expect(name("openai:us-east-1:openai.gpt-6.3-astra:2")).toBe("GPT 6.3 Astra (us-east-1)");
+    // 이웃 패밀리는 그대로다
+    expect(name("openai:global:global.openai.gpt-6.2-astra:1")).toBe("GPT 6.2 Astra (Global)");
+    expect(name("openai:us-east-1:openai.gpt-6-astra:1")).toBe("GPT 6 Astra (us-east-1)");
+  });
   test("GPT 5.6 Sol, Terra, Luna(v2.45.0 복귀)는 Global과 us-east-1로 읽히고 GPT 6 세대와 구분된다", () => {
     expect(name("openai:global:global.openai.gpt-5.6-sol:1")).toBe("GPT 5.6 Sol (Global)");
     expect(name("openai:us-east-1:openai.gpt-5.6-sol:2")).toBe("GPT 5.6 Sol (us-east-1)");
