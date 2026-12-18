@@ -595,15 +595,15 @@ aws ecs stop-task --cluster bedrock-monitor --task <taskArn> --region $REGION \
   신뢰성 화면(`network` 버킷)에 오류로 보이는 것이 의도한 동작이다. 상한 조정이 필요하면 `PROBE_WALL_CLOCK_S`
   env를 바꾼다(모델별 사이클 타임아웃은 max(120초, 상한 + 30초)로 따라간다).
 
-## GPT on AWS 벤치 카드 누락 — `skipped=`, 갈래 정지 (v2.32.1 호스트별 갈래, v2.38.0부터 두 갈래, v2.45.0부터 23채널)
+## GPT on AWS 벤치 카드 누락 — `skipped=`, 갈래 정지 (v2.32.1 호스트별 갈래, v2.38.0부터 두 갈래, v2.47.0부터 26채널)
 
-**배경**: GptBench 태스크(`python -m gptbench_runner --once`, `rate(15 minutes)`)가 GPT 23채널(Mantle 인리전 us-east-1 8 + CRIS 15 — v2.45.0, GPT 5.6 Terra 복귀, ADR-040. v2.44.0은 21채널 = 7 + 14(GPT 6.2 Astra와 GPT 6.2 Sol 편입, ADR-039), v2.43.0은 15채널 = 5 + 10, v2.39.0~v2.42.x는 18채널 = 7 + 11)을
-호스트별 갈래로 동시에 측정한다(ADR-031, ADR-033, GPT 5.4 제외 ADR-034). `cris` 갈래는 Global, US CRIS 15채널(Bedrock Runtime OpenAI 호환 호스트, v2.44.0은 14채널, v2.43.0은 10채널, v2.39.0~v2.42.x는 11채널)이고, 인리전
+**배경**: GptBench 태스크(`python -m gptbench_runner --once`, `rate(15 minutes)`)가 GPT 26채널(Mantle 인리전 us-east-1 9 + CRIS 17 — v2.47.0, GPT 6.3 Astra 편입, ADR-043, 아직 배포하지 않아 운영은 23채널이다. v2.45.0~v2.46.x는 23채널 = 8 + 15(GPT 5.6 Terra 복귀, ADR-040), v2.44.0은 21채널 = 7 + 14(GPT 6.2 Astra와 GPT 6.2 Sol 편입, ADR-039), v2.43.0은 15채널 = 5 + 10, v2.39.0~v2.42.x는 18채널 = 7 + 11)을
+호스트별 갈래로 동시에 측정한다(ADR-031, ADR-033, GPT 5.4 제외 ADR-034). `cris` 갈래는 Global, US CRIS 17채널(Bedrock Runtime OpenAI 호환 호스트, v2.45.0~v2.46.x는 15채널, v2.44.0은 14채널, v2.43.0은 10채널, v2.39.0~v2.42.x는 11채널)이고, 인리전
 채널은 Mantle 리전(`bedrock-mantle.<region>`)마다 한 갈래 `mantle-<region>`이다. v2.38.0부터 Mantle 인리전이 us-east-1 하나라
-`mantle-us-east-1` 한 갈래이고, v2.45.0은 8채널이다(v2.44.0은 7채널, v2.43.0은 5채널, v2.39.0~v2.42.x는 GPT 5.4를 빼 7채널, v2.38.0은 8채널, v2.32.1~v2.37.x는 `mantle-us-east-1` 6, `mantle-us-east-2` 3, `mantle-us-west-2` 3). 새 Mantle 리전이나
+`mantle-us-east-1` 한 갈래이고, v2.47.0은 9채널이다(v2.45.0~v2.46.x는 8채널, v2.44.0은 7채널, v2.43.0은 5채널, v2.39.0~v2.42.x는 GPT 5.4를 빼 7채널, v2.38.0은 8채널, v2.32.1~v2.37.x는 `mantle-us-east-1` 6, `mantle-us-east-2` 3, `mantle-us-west-2` 3). 새 Mantle 리전이나
 되살린 리전은 코드 수정 없이 자기 갈래를 얻는다. 갈래 안에서는 채널을 `_BENCH_SPECS` 순서대로
 하나씩 측정한다(워밍업 1 + `GPT_BENCH_RUNS` 10회, 같은 호스트 호출은 겹치지 않는다). 사이클 데드라인 `GPT_BENCH_DEADLINE`(780초)은
-모든 갈래가 공유하는 같은 시각이고, 넘긴 갈래는 자기 남은 채널만 건너뛴다(v2.44.0부터 GPT 6.2 Sol이, 그 앞이 GPT 6.2 Astra — v2.38.0~v2.43.x는 GPT 6.1 Terra가 — `cris`와 `mantle-us-east-1` 갈래의 끝이라 그
+모든 갈래가 공유하는 같은 시각이고, 넘긴 갈래는 자기 남은 채널만 건너뛴다(v2.47.0부터 GPT 6.3 Astra가, v2.45.0~v2.46.x는 GPT 5.6 Terra가, v2.44.0은 GPT 6.2 Sol이, 그 앞이 GPT 6.2 Astra — v2.38.0~v2.43.x는 GPT 6.1 Terra가 — `cris`와 `mantle-us-east-1` 갈래의 끝이라 그
 갈래의 컷이 신규 채널부터 떨어진다. v2.32.0~v2.37.x는 GPT 6.1 Sol이 끝). 데드라인 + 호출 상한 + `LANE_JOIN_GRACE_S` 15초(기본 885초)가 지나도 끝나지 않는 갈래는
 기다리지 않는다. 이미 큐에 도착한 진행은 모두 저장하고, 진행 중 채널은 끝난 회차를 저장해 `라벨 (run N+)`, 시작하지 못한 채널은
 `라벨`로 skip에 보고한다. DB 저장은 메인 스레드가 채널 단위로 한다.
@@ -617,7 +617,7 @@ v2.38.0(2026-10-27 사용자 결정)에서 Mantle 인리전을 us-east-1로 모�
 
 ### 증상
 
-- `/gpt-on-aws`에 카드가 23장(v2.45.0, v2.44.0은 21장, v2.43.0은 15장, v2.39.0~v2.42.x는 18장, v2.38.0은 19장, 그 전에는 21장)보다 적거나 특정 채널 카드만 오래된 값이다. `/api/gptbench/latest`는 시작 후 14분이 지난 사이클만
+- `/gpt-on-aws`에 카드가 26장(v2.47.0, 배포 전인 운영과 v2.45.0~v2.46.x는 23장, v2.44.0은 21장, v2.43.0은 15장, v2.39.0~v2.42.x는 18장, v2.38.0은 19장, 그 전에는 21장)보다 적거나 특정 채널 카드만 오래된 값이다. `/api/gptbench/latest`는 시작 후 14분이 지난 사이클만
   완료로 보므로(`_CYCLE_COMPLETE_AFTER`) 진행 중에는 직전 사이클을 돌려준다 — 배포 직후 약 15분은 옛 사이클이다(v2.38.0 배포 직후에는 21장, Terra 6.1 열 비어 있음).
   v2.39.0 배포 직후 옛 사이클의 GPT 5.4 카드는 숨김 패턴(`visibility.py`)이 가리므로 18장으로 보인다.
 - 로그 `GPT bench cycle done: … skipped=[…]`에 채널 라벨(채널 전체를 건너뜀) 또는 `라벨 (run N+)`(도중부터 건너뜀)이 찍힌다.
@@ -631,6 +631,8 @@ aws logs tail /ecs/gptbench --since 2h --region $REGION \
   | grep -E "cycle start|GPT bench lanes|lane done|cycle done|did not finish|lane .* stopped|WallClockTimeout|deadline exceeded"
 ```
 
+- v2.47.0의 정상은 `GPT bench lanes: cris=17 mantle-us-east-1=9`, rows=260이다. 배포 전인 운영은 v2.45.0과 같은 `cris=15 mantle-us-east-1=8`, rows=230이다.
+  아래의 정상 줄과 elapsed 기록은 v2.39.0까지의 것이다.
 - 정상(v2.39.0): `GPT bench lanes: cris=11 mantle-us-east-1=7`, 갈래마다 `GPT bench lane done: <lane> channels=N elapsed=Ns` 한 줄(두 줄),
   끝에 `GPT bench cycle done: rows=180 errors=0 skipped=none elapsed=…s`. v2.38.0의 정상은 `mantle-us-east-1=8`, rows=190이었고, 배포 첫 사이클
   실측은 `cris` 278초, `mantle-us-east-1`(8채널) 165초였다(2026-10-27). v2.38.0 배포 전에 직전 실측으로 추정한 elapsed는 `cris` 약 300초, `mantle-us-east-1`
@@ -726,3 +728,69 @@ curl -s https://d36s7ml54xwemr.cloudfront.net/api/auto-probe/latest | jq '[.[] |
 ```
 
 IAM 거부 문구에는 호출자의 ARN(전용 키 계정)이 들어 있다. 프로브 오류 행과 패리티 증거는 문구를 그대로 저장하고 공개 화면에 보여 준다.
+
+## GPT 6.3 Astra 세 채널 429: 할당량 0 (v2.47.0, ADR-043)
+
+**배경**: v2.47.0은 GPT 6.3 Astra 3채널을 더한다(`openai:global:global.openai.gpt-6.3-astra`, `openai:us:us.openai.gpt-6.3-astra`,
+`openai:us-east-1:openai.gpt-6.3-astra`). 2026-12-11과 2026-12-12 확인에서 세 채널이 모두 HTTP 429였다. 원인은 이 계정에 적용된
+교차 리전 할당량 두 개가 0 TPM인 것이다(US 채널은 us-east-1, Global 채널은 서울의 항목). Mantle us-east-1 채널은 적용값이 0이 아닌데도 429였고 그 원인은 확인하지 못했다.
+그래서 v2.47.0은 아직 배포하지 않았고 운영은 v2.46.1, 53채널이다(`deploy.md` §5-20).
+
+이 절은 할당량이 생기기 전에 배포했거나 배포한 뒤에 세 채널이 429로 바뀌었을 때 본다. 아래 증상 가운데 프로브와 벤치의 동작은
+코드에서 읽은 것이고 운영에서 본 것은 아니다.
+
+| Service Quotas 항목 | 리전 | 코드 | 2026-12-12 적용값 | 비고 |
+|------|------|------|------|------|
+| Cross-region model inference tokens per minute for GPT-6.3 Astra | us-east-1 | `L-490FC1B8` | 0 | AWS 기본값 2,000,000, 조정 가능. US CRIS 채널(us-east-1에서 호출) |
+| Global cross-region model inference tokens per minute for GPT-6.3 Astra | 서울 | `L-1A0A5807` | 0 | AWS 기본값 2,000,000, 조정 가능. Global CRIS 채널(서울에서 호출) |
+| Mantle 입력 | us-east-1 | `L-69D02AF3` | 1,000,000 TPM | 0이 아닌데도 Mantle us-east-1 호출은 429였다 |
+| Mantle 출력 | us-east-1 | `L-847533F4` | 100,000 TPM | 위와 같다 |
+
+교차 리전 할당량은 호출하는 리전의 Service Quotas에서 관리하므로 Global 채널에는 서울의 `L-1A0A5807`이 적용된다. 이 항목은
+2026-12-11 22:18 UTC에는 서울에 없었고 2026-12-12 02:24 UTC에 있었다. us-east-1에도 같은 코드의 항목이 있지만(적용값 0)
+us-east-1에서 Global 프로파일을 호출할 때의 할당량이라 이 프로젝트의 채널과는 관계가 없다. 2026-12-12 현재 할당량 변경 요청 이력은 없다.
+
+### 증상
+
+- GPT 6.3 Astra 세 채널이 매 회차 오류 행이고 대시보드의 확인 필요 수가 3 늘어난다. `/reliability`의 GPT 6.3 Astra 성공률이 0%다.
+- 오류 문구는 Global과 US CRIS가 "Too many tokens, please wait before trying again.", Mantle us-east-1이
+  "Rate limit exceeded: tpm (InputTokens)"다.
+- AutoProber는 429를 일시 오류로 보고 2, 4, 8초 간격으로 세 번 다시 호출한 뒤 오류 행을 남긴다(`_should_retry_probe`).
+- 벤치는 채널마다 11호출(워밍업 1 + 10)이 429로 끝나 GPT 6.3 Astra 세 채널에 오류 행만 남는다.
+- 같은 시각 GPT 6.2 Astra 세 채널이 success면 키나 네트워크 경로의 문제가 아니다. 2026-12-11에도 같은 방식의 호출이
+  GPT 6.2 Astra에서는 모두 200이었다.
+
+### 확인
+
+```bash
+REGION=ap-northeast-2
+CF_DOMAIN=$(aws cloudformation describe-stacks --region $REGION --stack-name BedrockMonitor-Edge \
+  --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDomain'].OutputValue" --output text)
+# 세 행의 상태와 오류 문구
+curl -s "https://$CF_DOMAIN/api/auto-probe/latest" | jq '[.[] | select(.model_id | test("gpt-6\\.3-astra"))
+  | {model_id, status, error_message: (.error_message // "" | .[0:200])}]'
+# 적용된 할당량 — US 채널은 us-east-1, Global 채널은 서울
+aws service-quotas get-service-quota --service-code bedrock --quota-code L-490FC1B8 --region us-east-1 \
+  --query 'Quota.[QuotaName, Value]' --output text
+aws service-quotas get-service-quota --service-code bedrock --quota-code L-1A0A5807 --region $REGION \
+  --query 'Quota.[QuotaName, Value]' --output text
+# 상향 요청 이력과 상태
+aws service-quotas list-requested-service-quota-change-history-by-quota --service-code bedrock --quota-code L-490FC1B8 \
+  --region us-east-1 --query 'RequestedQuotas[].[Created, Status, DesiredValue]' --output text
+aws service-quotas list-requested-service-quota-change-history-by-quota --service-code bedrock --quota-code L-1A0A5807 \
+  --region $REGION --query 'RequestedQuotas[].[Created, Status, DesiredValue]' --output text
+```
+
+### 해석과 조치
+
+- **적용값이 0이면** 원인은 할당량이다. 항목이 있는 리전의 Service Quotas에서 두 할당량의 상향을 요청한다(요청 값은 사용자가 정한다). 승인되기 전까지
+  세 채널은 계속 오류다. 그 사이 오류 행을 멈추려면 `rollback.md` "v2.47.0에서 v2.46.1로 되돌릴 때"로 되돌린다.
+  env `BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID`가 없는 태스크는 세 채널을 등록하지 않는다.
+- **적용값이 0보다 큰데 Mantle us-east-1 채널만 429면** 2026-12-11의 Mantle과 같은 상태다. 그날 Mantle은 적용값(`L-69D02AF3`,
+  `L-847533F4`)이 0이 아닌데도 429였고 원인은 확인하지 못했다. 오류 문구와 시각을 기록하고 원인을 확인한다. Mantle 채널이 200이
+  되기 전에는 배포 조건(`deploy.md` §5-20의 0-2)이 맞지 않는다.
+- **승인된 뒤**에는 `deploy.md` §5-20의 0-2(세 채널 단건 호출)로 200을 확인하고 다음 AutoProber 회차에서 세 행이 success인지 본다.
+- 오류가 429가 아니라 401 "Your subscription to the model is being set up"이나 timeout이고 배포 뒤 첫 회차라면 운영 키의 구독 개시
+  과도 상태일 수 있다. GPT 6.2 때 Mantle us-east-1 채널이 그랬고 다음 회차부터 success였다(`deploy.md` §5-16의 2번, ADR-039).
+- GPT 6.3 Astra의 지연 시간, 벤치 요청 형태(`cached_tokens`), `reasoning_tokens`는 2026-12-11 현재 측정값이 없다. 호출이 되면
+  `deploy.md` §5-20의 "배포 뒤 처음 측정할 것"을 한다.
