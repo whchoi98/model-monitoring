@@ -12,6 +12,8 @@ describe("extractModelName", () => {
   test("Bedrock In-Region 키는 리전 서픽스", () => {
     expect(name("bedrock:ap-northeast-2:anthropic.claude-opus-5:1")).toBe("Claude Opus 5 (ap-northeast-2)");
     expect(name("bedrock:ap-northeast-2:anthropic.claude-sonnet-5:1")).toBe("Claude Sonnet 5 (ap-northeast-2)");
+    // v2.48.0 — Opus 5.5 서울 In-Region은 Opus 5로 접히지 않는다
+    expect(name("bedrock:ap-northeast-2:anthropic.claude-opus-5-5:1")).toBe("Claude Opus 5.5 (ap-northeast-2)");
   });
   test("Sonnet 5.5는 Sonnet 5로 접히지 않는다", () => {
     expect(name("global.anthropic.claude-sonnet-5-5:1")).toBe("Claude Sonnet 5.5 (Global)");

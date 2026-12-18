@@ -121,8 +121,8 @@ def _add(eng, model_id, inp, out, status="seed", **extras):
         s.commit()
 
 
-def test_the_active_set_has_56_channels_plus_eleven_openai_list_channels():
-    assert len(ACTIVE) == 67  # 63 in v2.46.0 (53 + 10)
+def test_the_active_set_has_57_channels_plus_eleven_openai_list_channels():
+    assert len(ACTIVE) == 68  # 63 in v2.46.0 (53 + 10), 67 in v2.47.0 (56 + 11)
     assert sorted(i.family_key for i in ACTIVE.values() if i.channel == "openai_list") == sorted(OPENAI_LIST)
 
 
@@ -148,7 +148,7 @@ def test_seed_extra_returns_a_copy():
 
 def test_new_seed_rows_carry_the_extras_and_a_rerun_changes_nothing(engine, caplog):
     with caplog.at_level(logging.INFO, logger="pricing_seed"):
-        assert ensure_seed(engine, ACTIVE) == 67
+        assert ensure_seed(engine, ACTIVE) == 68
     rows = _rows(engine)
     assert set(rows) == set(ACTIVE)
     for model_id, row in rows.items():
@@ -169,7 +169,7 @@ def test_v230_seed_rows_get_only_their_null_extras_filled(engine, caplog):
     _add(engine, OPUS5_US, 5.0, 25.0)                            # not the seed value (5.5 / 27.5): left alone
     _add(engine, SOL_G, 2.0, 10.0, status="verified")            # only status='seed' rows are filled
     with caplog.at_level(logging.INFO, logger="pricing_seed"):
-        assert ensure_seed(engine, ACTIVE) == 67 - 7              # the return value still counts inserted rows only
+        assert ensure_seed(engine, ACTIVE) == 68 - 7              # the return value still counts inserted rows only
     assert "Price seed filled cache/long-context fields on 5 rows" in caplog.messages
     rows = _rows(engine)
     for model_id in (OPUS_G, SOL61_E1, NOVA_ID, CP_OPUS5):
@@ -199,7 +199,7 @@ def test_a_value_committed_between_the_snapshot_and_the_update_is_kept(engine):
             raced.append(statement)
             cursor.execute("UPDATE price_history SET cache_read_per_mtok = 0.3 WHERE model_id = ?", (OPUS_G,))
 
-    assert ensure_seed(engine, ACTIVE) == 67 - 1
+    assert ensure_seed(engine, ACTIVE) == 68 - 1
     event.remove(engine, "before_cursor_execute", concurrent_sync)
     assert raced, "the fill UPDATE never ran"
     row = _rows(engine)[OPUS_G]

@@ -215,6 +215,7 @@ describe("sortModels — Bedrock In-Region (ap-northeast-2)", () => {
   it("puts the lowercase AWS region suffix in the region tier, Bedrock US and Nova stay in the US tier", () => {
     expect(channelRank("Bedrock Claude Opus 5 (ap-northeast-2)")).toBe(3);
     expect(channelRank("Bedrock Claude Sonnet 5 (ap-northeast-2)")).toBe(3);
+    expect(channelRank("Bedrock Claude Opus 5.5 (ap-northeast-2)")).toBe(3);  // v2.48.0
     expect(channelRank("Bedrock Claude Opus 5 (US)")).toBe(2);
     expect(channelRank("Bedrock Nova 2.0 Lite (US)")).toBe(2);
     expect(channelRank("Bedrock Claude Opus 5 (Global)")).toBe(1);
@@ -235,6 +236,27 @@ describe("sortModels — Bedrock In-Region (ap-northeast-2)", () => {
       "Bedrock Claude Opus 5 (ap-northeast-2)",
     ]);
     expect(groupByFamily(rows).map((g) => g.length)).toEqual([4]);
+  });
+
+  // v2.48.0 (2026-12-18) — Opus 5.5도 서울 In-Region 채널이 생겼다. "Opus 5"가 "Opus 5.5"의 부분 문자열이라 패밀리가 섞이지 않는지 고정한다.
+  it("sorts the four Opus 5.5 channels in front of the Opus 5 Seoul channel, as their own family", () => {
+    const rows = [
+      { model_name: "Bedrock Claude Opus 5 (ap-northeast-2)" },
+      { model_name: "Bedrock Claude Opus 5.5 (ap-northeast-2)" },
+      { model_name: "Bedrock Claude Opus 5.5 (US)" },
+      { model_name: "Anthropic Claude Opus 5.5 (US)" },
+      { model_name: "Bedrock Claude Opus 5.5 (Global)" },
+    ];
+    expect(sortResults(rows).map((r) => r.model_name)).toEqual([
+      "Anthropic Claude Opus 5.5 (US)",
+      "Bedrock Claude Opus 5.5 (Global)",
+      "Bedrock Claude Opus 5.5 (US)",
+      "Bedrock Claude Opus 5.5 (ap-northeast-2)",
+      "Bedrock Claude Opus 5 (ap-northeast-2)",
+    ]);
+    expect(groupByFamily(rows).map((g) => g.length)).toEqual([4, 1]);
+    expect(familyRank("Bedrock Claude Opus 5.5 (ap-northeast-2)")).toBe(familyRank("Bedrock Claude Opus 5.5 (Global)"));
+    expect(isExcludedModel("Bedrock Claude Opus 5.5 (ap-northeast-2)")).toBe(false);
   });
 });
 

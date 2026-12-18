@@ -48,7 +48,8 @@ def test_bedrock_haiku55_and_sonnet55_us_channels():
     keys = list(models_)
     # v2.39.0: Haiku 4.5 left monitoring (ADR-034), so Haiku 5.5 ends the Global block and the US Claude block
     assert keys.index(H_G) + 1 == keys.index("us.anthropic.claude-fable-5-2")  # Fable 5.2 opens the US block (v2.41.0)
-    assert keys.index(H_US) + 1 == keys.index("bedrock:ap-northeast-2:anthropic.claude-opus-5")
+    # v2.48.0: the Seoul in-region block opens with Claude Opus 5.5 (Opus 5 until v2.47.0)
+    assert keys.index(H_US) + 1 == keys.index("bedrock:ap-northeast-2:anthropic.claude-opus-5-5")
     assert keys.index(S_US) + 1 == keys.index("us.anthropic.claude-sonnet-5")
     assert not [k for k in models_ if "haiku-4-5" in k]
 

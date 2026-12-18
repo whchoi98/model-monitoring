@@ -48,6 +48,11 @@ export const MODEL_COLORS: Record<string, string> = {
   "Bedrock Claude Fable 5.1 (US)": "#0ea5e9",
   "Bedrock Claude Opus 5.5 (Global)": "#ff8fab",
   "Bedrock Claude Opus 5.5 (US)": "#e5383b",
+  // Claude Opus 5.5 서울 In-Region (v2.48.0, 2026-12-18) — 일점쇄선. Opus 5.5 Global 분홍과 같은 색조의 짙은 장미색(Lab 색조 3.4°, Global 5.3°).
+  // 같은 패턴 최근접 ΔE 18.7(Opus 5 서울, 라이트 테마), 같은 패밀리의 Global, US, CP와는 14.1 이상이다. 빨강 구간 후보는 같은 패턴과는
+  // 17.6까지 나왔지만 이 패밀리의 US 파선, CP 점선과 4~9라 쓰지 않았다. 패턴이 다른 GPT 6.2 Astra Global(진분홍 실선)과는 7.3이라
+  // 색만으로는 가깝고 선 패턴으로 구분한다.
+  "Bedrock Claude Opus 5.5 (ap-northeast-2)": "#ff3385",
   "Bedrock Claude Opus 5 (Global)": "#f43f5e",
   "Bedrock Claude Opus 5 (US)": "#be123c",
   "Bedrock Claude Opus 5 (ap-northeast-2)": "#fda4af",

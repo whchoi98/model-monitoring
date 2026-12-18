@@ -15,6 +15,7 @@ const MODEL_COLORS: Record<string, string> = {
   "Claude Fable 5.1 (Global)": "bg-sky-600",
   "Claude Opus 5.5": "bg-red-800",
   "Claude Opus 5.5 (Global)": "bg-red-700",
+  "Claude Opus 5.5 (ap-northeast-2)": "bg-red-900",  // 서울 In-Region (v2.48.0) — Opus 5 서울(bg-rose-900)처럼 패밀리의 가장 짙은 단계
   "Claude Opus 5": "bg-rose-800",
   "Claude Opus 5 (Global)": "bg-rose-700",
   "Claude Opus 5 (ap-northeast-2)": "bg-rose-900",

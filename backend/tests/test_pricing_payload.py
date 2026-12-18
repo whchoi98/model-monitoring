@@ -243,12 +243,12 @@ def test_production_notes_cite_the_official_pricing_references():
 
 
 def _production_payload(notes):
-    """build_pricing_payload on the real seeds of the 56 active channels plus the 11 OpenAI official prices (v2.47.0)."""
+    """build_pricing_payload on the real seeds of the 57 active channels plus the 11 OpenAI official prices (v2.48.0)."""
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     models.Base.metadata.create_all(engine)
     active = active_channels(ACTIVE_MODELS, [])
-    assert len(active) == 67
-    assert pricing_seed.ensure_seed(engine, active) == 67
+    assert len(active) == 68
+    assert pricing_seed.ensure_seed(engine, active) == 68
     try:
         with sessionmaker(bind=engine)() as session, pytest.MonkeyPatch.context() as mp:
             mp.setattr(pricing_sources, "PRICE_NOTES", notes)
@@ -359,6 +359,9 @@ V2_33_NEW_CHANNELS = {
     "global.anthropic.claude-haiku-5-5", "us.anthropic.claude-haiku-5-5", "anthropic:claude-haiku-5-5",
     "us.anthropic.claude-sonnet-5-5",
 }
+# v2.48.0 channel (2026-12-18) — the Seoul in-region row of Claude Opus 5.5 cites the family's offer, which a v2.31.2
+# database already has through the Global and US rows
+V2_48_NEW_CHANNELS = {"bedrock:ap-northeast-2:anthropic.claude-opus-5-5"}
 
 
 def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_check():
@@ -370,7 +373,7 @@ def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_c
     Session = sessionmaker(bind=engine)
     active = active_channels(ACTIVE_MODELS, [])
     old = {m: i for m, i in active.items()
-           if m not in V2_32_NEW_CHANNELS | V2_33_NEW_CHANNELS
+           if m not in V2_32_NEW_CHANNELS | V2_33_NEW_CHANNELS | V2_48_NEW_CHANNELS
            and i.family_key not in ("gpt-6.1-sol", "gpt-6.1-terra", "claude-fable-5-2", "gpt-6.2-astra", "gpt-6.2-sol",
                                     "ergo-1.0", "gpt-6.3-astra")}
     # v2.39.0 catalog: the retired Mantle us-east-2/us-west-2 channels (v2.38.0) and the five families left out in
@@ -388,8 +391,9 @@ def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_c
             s.commit()
         # the upgrade: backend lifespan seeds the new rows (8 + 4 v2.33.0 + 4 v2.38.0 GPT 6.1 Terra + 3 v2.41.0 Fable 5.2
         # + 8 v2.44.0 GPT 6.2 Astra and GPT 6.2 Sol: three channels and one OpenAI official price each
-        # + 2 v2.46.0 Amazon Ergo 1.0 + 4 v2.47.0 GPT 6.3 Astra: three channels and its OpenAI official price)
-        assert pricing_seed.ensure_seed(engine, active) == 33
+        # + 2 v2.46.0 Amazon Ergo 1.0 + 4 v2.47.0 GPT 6.3 Astra: three channels and its OpenAI official price
+        # + 1 v2.48.0 Claude Opus 5.5 Seoul in-region)
+        assert pricing_seed.ensure_seed(engine, active) == 34
         with Session() as s:
             payload = build_pricing_payload(s, active, now=datetime(2026, 9, 30, 13, 0, tzinfo=timezone.utc))
     finally:

@@ -80,7 +80,7 @@ def test_every_real_active_model_id_is_classified(model_id):
     assert price_identity(model_id) == PriceIdentity(*EXPECTED_IDENTITY[model_id])
 
 
-def test_expected_table_is_the_56_active_channels():
+def test_expected_table_is_the_57_active_channels():
     counts: dict[tuple[str, str], int] = {}
     for _, _, provider, channel, _, _ in EXPECTED_IDENTITY.values():
         counts[(provider, tier_of(channel))] = counts.get((provider, tier_of(channel)), 0) + 1
@@ -91,10 +91,11 @@ def test_expected_table_is_the_56_active_channels():
     # v2.45.0: GPT 5.6 Sol, Terra, Luna(Global, us-east-1) 복귀 — US CRIS 채널은 없다
     # v2.46.0: Amazon Ergo 1.0(Global, US) 추가 — amazon은 Nova 2.0 Lite (US)와 함께 Global 1, US 2
     # v2.47.0: GPT 6.3 Astra(Global, US, us-east-1) 추가
+    # v2.48.0: Claude Opus 5.5 서울 in-region 추가 — anthropic in_region 3(Opus 5.5, Opus 5, Sonnet 5)
     assert counts == {("anthropic", "global"): 7, ("anthropic", "us"): 7, ("anthropic", "cp"): 7,
-                      ("anthropic", "in_region"): 2, ("amazon", "global"): 1, ("amazon", "us"): 2,
+                      ("anthropic", "in_region"): 3, ("amazon", "global"): 1, ("amazon", "us"): 2,
                       ("openai", "global"): 11, ("openai", "us"): 8, ("openai", "in_region"): 11}
-    assert len(EXPECTED_IDENTITY) == 56
+    assert len(EXPECTED_IDENTITY) == 57
 
 
 def test_registered_catalog_minus_hidden_is_exactly_the_active_channels(monkeypatch):

@@ -5,13 +5,13 @@
 Haiku 4.5(Global, US, CP)와 GPT 5.4(us-east-1) 12채널 + v2.41.0 Claude Fable 5.2(Global, US, CP) − v2.42.0 Claude Fable 5(Global, US, CP) − v2.43.0 Claude Opus 4.8(Global, US, CP),
 GPT 5.6 Sol, Terra, Luna(Global, us-east-1)와 GPT 5.5(us-east-1) 10채널 + v2.44.0 GPT 6.2 Astra, GPT 6.2 Sol(Global, US,
 us-east-1) 6채널 + v2.45.0 GPT 5.6 Sol, Terra, Luna(Global, us-east-1) 6채널 복귀 + v2.46.0 Amazon Ergo 1.0(Global, US) 2채널
-+ v2.47.0 GPT 6.3 Astra(Global, US, us-east-1) 3채널 = 활성 56채널. 수집 대상 아님."""
++ v2.47.0 GPT 6.3 Astra(Global, US, us-east-1) 3채널 + v2.48.0 Claude Opus 5.5 서울 in-region 1채널 = 활성 57채널. 수집 대상 아님."""
 
 _GU = ("global", "us")
 _CLAUDE = [  # (FM id, family_key, family, Bedrock 채널) — global/us는 CRIS 프로파일, AWS 리전은 in-region 온디맨드
     ("anthropic.claude-fable-5-2", "claude-fable-5-2", "Claude Fable 5.2", _GU),  # v2.41.0
     ("anthropic.claude-fable-5-1", "claude-fable-5-1", "Claude Fable 5.1", _GU),
-    ("anthropic.claude-opus-5-5", "claude-opus-5-5", "Claude Opus 5.5", _GU),
+    ("anthropic.claude-opus-5-5", "claude-opus-5-5", "Claude Opus 5.5", (*_GU, "ap-northeast-2")),  # 서울 in-region은 v2.48.0
     ("anthropic.claude-opus-5", "claude-opus-5", "Claude Opus 5", (*_GU, "ap-northeast-2")),
     ("anthropic.claude-sonnet-5-5", "claude-sonnet-5-5", "Claude Sonnet 5.5", _GU),  # us.는 2026-10-07부터(v2.33.0)
     ("anthropic.claude-sonnet-5", "claude-sonnet-5", "Claude Sonnet 5", (*_GU, "ap-northeast-2")),

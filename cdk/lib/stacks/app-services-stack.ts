@@ -78,7 +78,7 @@ export class AppServicesStack extends cdk.Stack {
         ],
         // global.* inference profile은 cross-region 라우팅이라 region-less foundation-model
         // ARN (arn:aws:bedrock:::foundation-model/*) 권한도 필요. 모든 region scope 허용.
-        // 서울 in-region 온디맨드 FM(ap-northeast-2::foundation-model/anthropic.claude-{opus,sonnet}-5, v2.32.0)도 이 패턴이 허용 — 리전으로 좁히지 말 것 (ADR-031).
+        // 서울 in-region 온디맨드 FM(ap-northeast-2::foundation-model/anthropic.claude-{opus,sonnet}-5, v2.32.0과 anthropic.claude-opus-5-5, v2.48.0)도 이 패턴이 허용 — 리전으로 좁히지 말 것 (ADR-031, ADR-044).
         resources: [
           `arn:aws:bedrock:*::foundation-model/*`,
           `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/*`,

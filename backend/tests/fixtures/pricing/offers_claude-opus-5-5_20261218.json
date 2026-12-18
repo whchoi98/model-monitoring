@@ -1,0 +1,74 @@
+{
+  "modelId": "anthropic.claude-opus-5-5",
+  "offers": [
+    {
+      "offerId": "offer-7sp77cpl4rveu",
+      "termDetails": {
+        "usageBasedPricingTerm": {
+          "rateCard": [
+            {
+              "dimension": "input_tokens_global_standard",
+              "price": "4",
+              "description": "Input Tokens - Standard, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "output_tokens_global_standard",
+              "price": "20",
+              "description": "Output Tokens - Standard, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_read_tokens_global_standard",
+              "price": "0.2",
+              "description": "Cache Read Tokens - Standard, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_write_tokens_global_standard",
+              "price": "5",
+              "description": "Cache Write Tokens - Standard, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_write_tokens_1h_global_standard",
+              "price": "8",
+              "description": "Cache Write Tokens (1h TTL) - Standard, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "input_tokens_standard",
+              "price": "4.4",
+              "description": "Input Tokens - Standard",
+              "unit": "Units"
+            },
+            {
+              "dimension": "output_tokens_standard",
+              "price": "22",
+              "description": "Output Tokens - Standard",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_read_tokens_standard",
+              "price": "0.22",
+              "description": "Cache Read Tokens - Standard",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_write_tokens_standard",
+              "price": "5.5",
+              "description": "Cache Write Tokens - Standard",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_write_tokens_1h_standard",
+              "price": "8.8",
+              "description": "Cache Write Tokens (1h TTL) - Standard",
+              "unit": "Units"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

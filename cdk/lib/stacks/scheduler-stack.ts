@@ -369,7 +369,7 @@ export class SchedulerStack extends cdk.Stack {
     );
 
     // Model Explorer 코드 예제 검증 (v2.40.0, ADR-035) — /models가 보여 주는 예제(Converse, InvokeModel, Messages, Responses)를
-    //   모델마다 실제로 실행한다(활성 56모델 → 92건 — v2.47.0, v2.44.0은 45모델 77건, v2.40.0 당시 49모델 85건, 동시 4). 예제가 Bedrock(IAM), CP(API 키), Mantle과 CRIS(ABSK 키)를 모두
+    //   모델마다 실제로 실행한다(활성 57모델 → 95건 — v2.48.0, v2.47.0은 56모델 92건, v2.44.0은 45모델 77건, v2.40.0 당시 49모델 85건, 동시 4). 예제가 Bedrock(IAM), CP(API 키), Mantle과 CRIS(ABSK 키)를 모두
     //   부르므로 autoprober role과 기본 env/secret을 그대로 쓴다. 예제 자식 프로세스에는 허용 목록 env만 넘긴다
     //   (model_explorer/execute.py — DB_*, JWT_SECRET_KEY는 자식에 가지 않는다). 새 env, 새 IAM 정책은 없다.
     const explorerTaskDef = buildTaskDef(
@@ -379,7 +379,7 @@ export class SchedulerStack extends cdk.Stack {
       "/ecs/explorer",
     );
 
-    // 공식 단가 동기화 (v2.30.0, ADR-030) — 12시간마다 활성 56채널(v2.47.0) + OpenAI 공식 가격 11채널의 Standard 입력/출력 단가를 공식 출처에서 읽어
+    // 공식 단가 동기화 (v2.30.0, ADR-030) — 12시간마다 활성 57채널(v2.48.0, v2.47.0은 56채널) + OpenAI 공식 가격 11채널의 Standard 입력/출력 단가를 공식 출처에서 읽어
     // price_history에 기록한다(50% 초과 변화는 검토 대기). 같은 env/secret(buildTaskDef 기본값)으로 CP 디스커버리와
     // OpenAI 채널 등록을 AutoProber와 똑같이 해야 활성 채널 집합이 맞는다. extraEnvironment 없음.
     const pricingSyncTaskDef = buildTaskDef(

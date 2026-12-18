@@ -121,6 +121,7 @@ describe("lineDash — one pattern per channel tier", () => {
   test("Bedrock In-Region gets its own dash-dot pattern, and OpenAI Mantle regions share it", () => {
     expect(lineDash("Bedrock Claude Opus 5 (ap-northeast-2)")).toBe("1 2 6 2");
     expect(lineDash("Bedrock Claude Sonnet 5 (ap-northeast-2)")).toBe("1 2 6 2");
+    expect(lineDash("Bedrock Claude Opus 5.5 (ap-northeast-2)")).toBe("1 2 6 2");  // v2.48.0
     expect(lineDash("OpenAI GPT 6.1 Sol (us-east-1)")).toBe("1 2 6 2");
     expect(lineDash("OpenAI GPT 5.4 (us-west-2)")).toBe("1 2 6 2");
   });
@@ -413,5 +414,33 @@ describe("trend chart line encoding", () => {
     // not to GPT 6.2 Astra's pink or GPT 6 Astra's green
     expect(getColor("OpenAI GPT 6.3 Astra (us-west-2)", "dark")).toBe(getColor("OpenAI GPT 6.3 Astra (Global)", "dark"));
     expect(getColor("OpenAI GPT 6.2 Astra (us-west-2)", "dark")).toBe(getColor("OpenAI GPT 6.2 Astra (Global)", "dark"));
+  });
+
+  test("v2.48.0 Claude Opus 5.5 Seoul in-region stays clear of other models with the same pattern and keeps the contrast floor", () => {
+    const name = "Bedrock Claude Opus 5.5 (ap-northeast-2)";
+    const family = ["Bedrock Claude Opus 5.5 (Global)", "Bedrock Claude Opus 5.5 (US)", "Anthropic Claude Opus 5.5 (US)"];
+    expect(CATALOG).toContain(name);
+    expect(lineDash(name)).toBe("1 2 6 2");
+    // the Seoul lines of Opus 5 and Sonnet 5 and every OpenAI Mantle us-east-1 line share the dash-dot pattern
+    const nearest = nearestSamePattern(name, (other) => other.includes("Opus 5.5"));
+    expect(nearest.delta, `${name} vs ${nearest.other} (${nearest.theme})`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+    for (const theme of THEMES) {
+      for (const card of CARD_BACKGROUNDS[theme]) {
+        expect(contrastRatio(getColor(name, theme), card), `${name} on ${card} (${theme})`)
+          .toBeGreaterThanOrEqual(MIN_CONTRAST[theme]);
+      }
+      // a fourth step of the family: the entry is its own colour, not the family fallback (the US red)
+      for (const other of family) {
+        expect(distance(name, other, theme), `${name} vs ${other} (${theme})`).toBeGreaterThanOrEqual(12);
+      }
+    }
+    // the Global pink and the Seoul rose share a hue; the family's default series stays the CP line
+    const hues = [name, family[0]].map((label) => {
+      const [, a, b] = hexToLab(MODEL_COLORS[label]);
+      return Math.atan2(b, a) * 180 / Math.PI;
+    });
+    expect(Math.abs(hues[0] - hues[1])).toBeLessThan(10);
+    expect(selection).toContain("Anthropic Claude Opus 5.5 (US)");
+    expect(selection).not.toContain(name);
   });
 });

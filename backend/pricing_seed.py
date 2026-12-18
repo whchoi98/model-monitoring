@@ -39,6 +39,10 @@ AWS Price List에서 읽는다 — Global 1 / 3(APN2 …-global-standard), US 1.
 v2.47.0: 사용자 요청(2026-12-11)으로 GPT 6.3 Astra 3채널(Global, US, us-east-1)과 openai-list:gpt-6.3-astra를 더했다(ADR-043).
 2026-12-11 오퍼(offer-o2oyxix362ndg)와 OpenAI 문서의 값이 GPT 6.2 Astra와 같다 — Global 8 / 40, US와 in-region 8.8 / 44.
 활성 56채널, offer FM 18개, Price List 출처 3개, openai-list 11개, 합계 67채널.
+v2.48.0: AWS 발표(2026-12-18, Claude Opus 5.5 서울 in-region)와 사용자 요청으로 bedrock:ap-northeast-2:anthropic.claude-opus-5-5
+1채널을 더했다(ADR-044). 같은 날 오퍼(offer-7sp77cpl4rveu)는 리전 접두가 없는 10개 항목이고, in-region은 그 Standard 값을 읽는다 —
+4.4 / 22, 캐시 읽기 0.22, 5분 캐시 쓰기 5.5, 1시간 캐시 쓰기 8.8(US 채널과 같은 값). 활성 57채널, offer FM 18개, Price List 출처 3개,
+openai-list 11개, 합계 68채널.
 """
 
 import logging
@@ -69,6 +73,9 @@ SEED_SOURCE_DATES: dict[str, date] = {
     offer_source_id("offer-i5wczxyjg7weu"): date(2026, 11, 17),  # GPT 6.2 Astra (v2.44.0)
     offer_source_id("offer-7vsvjk6xmsl7c"): date(2026, 11, 17),  # GPT 6.2 Sol (v2.44.0)
     offer_source_id("offer-o2oyxix362ndg"): date(2026, 12, 11),  # GPT 6.3 Astra (v2.47.0)
+    # Claude Opus 5.5 (v2.48.0) — 서울 in-region 값은 2026-12-18 오퍼에서 처음 확인했다(2026-09-26 오퍼의 APN2 항목은 Global뿐이었다).
+    # 같은 날 Global 4 / 20, US 4.4 / 22도 seed와 같았다.
+    offer_source_id("offer-7sp77cpl4rveu"): date(2026, 12, 18),
     # GPT 5.6 Sol, Terra, Luna (v2.45.0 복귀) — 2026-11-25에 오퍼를 다시 확인했다(값은 v2.42.x seed와 같다)
     offer_source_id("offer-gnqokrqqvdbgw"): date(2026, 11, 25),
     offer_source_id("offer-3dvyrx3okd4lq"): date(2026, 11, 25),
@@ -90,7 +97,8 @@ _EXTRA_COLUMN: dict[str, str] = {f: f"{f}_per_mtok" for f in EXTRA_FIELDS}
 _CLAUDE: dict[str, tuple[str, float, float, float, float, tuple[str, ...]]] = {
     "anthropic.claude-fable-5-2": ("offer-agsprgw6z3dg6", 8.0, 40.0, 8.8, 44.0, ("global", "us")),  # v2.41.0
     "anthropic.claude-fable-5-1": ("offer-icq4574v6gz3i", 10.0, 50.0, 11.0, 55.0, ("global", "us")),
-    "anthropic.claude-opus-5-5": ("offer-7sp77cpl4rveu", 4.0, 20.0, 4.4, 22.0, ("global", "us")),
+    # Opus 5.5 서울 in-region은 v2.48.0(2026-12-18 오퍼의 리전 접두 없는 Standard 4.4 / 22 — US와 같은 값)
+    "anthropic.claude-opus-5-5": ("offer-7sp77cpl4rveu", 4.0, 20.0, 4.4, 22.0, ("global", "us", "ap-northeast-2")),
     "anthropic.claude-opus-5": ("offer-f3u6lgbrem3zs", 5.0, 25.0, 5.5, 27.5, ("global", "us", "ap-northeast-2")),
     # Sonnet 5.5: v2.32.0은 Global만(us. 프로파일 없음, 2026-09-30), v2.33.0에 US(USE1_*_standard 2.2 / 11, 2026-10-07)
     "anthropic.claude-sonnet-5-5": ("offer-5fu2rhus3byrs", 2.0, 10.0, 2.2, 11.0, ("global", "us")),
@@ -128,7 +136,7 @@ def _openai_seed(fm: str, region: str, spec: tuple) -> tuple[str, tuple[float, f
     return mid, (r_in, r_out, src)
 
 
-# model_id → (input, output, source_id) — CP를 뺀 활성 49채널(v2.47.0, v2.46.0은 46, v2.45.0은 44, v2.44.0은 38, v2.43.0은 32)
+# model_id → (input, output, source_id) — CP를 뺀 활성 50채널(v2.48.0, v2.47.0은 49, v2.46.0은 46, v2.45.0은 44, v2.44.0은 38, v2.43.0은 32)
 SEED: dict[str, tuple[float, float, str]] = {
     **{_claude_channel_id(fm, ch): ((g_in, g_out) if ch == "global" else (r_in, r_out)) + (offer_source_id(o),)
        for fm, (o, g_in, g_out, r_in, r_out, channels) in _CLAUDE.items() for ch in channels},

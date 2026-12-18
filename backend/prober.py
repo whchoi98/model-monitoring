@@ -112,6 +112,7 @@ AVAILABLE_MODELS: dict[str, str] = {
     # Fable 5는 사용자 결정(2026-11-10)으로 모니터링에서 뺐다(v2.42.0, ADR-037) — Global, US, CP 3채널. 저장 행은 남기고
     # visibility.py가 "Claude Fable 5 (" 패턴으로 숨긴다("Claude Fable 5"만 쓰면 5.1, 5.2 라벨까지 걸린다).
     # Opus 5.5 (v2.27.0, 2026-09-22 출시): Seoul은 Global CRIS만 제공(Geo 없음), us.는 us-east-1.
+    # 서울 in-region 온디맨드는 2026-12-18에 생겼다(v2.48.0, 아래 In-Region 블록).
     # temperature 400(추론 전용) · forced tool_choice(type tool/any) 400 — 패리티는 auto로 대체 (parity/catalog.py).
     "global.anthropic.claude-opus-5-5": "Bedrock Claude Opus 5.5 (Global)",
     "global.anthropic.claude-opus-5": "Bedrock Claude Opus 5 (Global)",
@@ -125,7 +126,7 @@ AVAILABLE_MODELS: dict[str, str] = {
     # temperature 400("temperature is deprecated for this model") — _REASONING_MODEL_PATTERNS의 "haiku-5". forced tool_choice(any)는 200.
     "global.anthropic.claude-haiku-5-5": "Bedrock Claude Haiku 5.5 (Global)",
     # Bedrock - US cross-region inference profile (us-east-1)
-    # Fable 5.x (Covered Model): provider_data_share data-retention 필요 — us. 는 us-east-1, global. 는 ap-northeast-2 리전 opt-in (2026-06-10). plain anthropic.* FM ID는 on-demand 미지원이라 inference profile(us./global.) 사용 — 예외: Seoul Opus 5, Sonnet 5는 2026-09-30부터 ON_DEMAND(아래 In-Region 블록).
+    # Fable 5.x (Covered Model): provider_data_share data-retention 필요 — us. 는 us-east-1, global. 는 ap-northeast-2 리전 opt-in (2026-06-10). plain anthropic.* FM ID는 on-demand 미지원이라 inference profile(us./global.) 사용 — 예외: Seoul Opus 5, Sonnet 5는 2026-09-30부터, Seoul Opus 5.5는 2026-12-18부터 ON_DEMAND(아래 In-Region 블록).
     "us.anthropic.claude-fable-5-2": "Bedrock Claude Fable 5.2 (US)",
     "us.anthropic.claude-fable-5-1": "Bedrock Claude Fable 5.1 (US)",
     "us.anthropic.claude-opus-5-5": "Bedrock Claude Opus 5.5 (US)",
@@ -138,6 +139,11 @@ AVAILABLE_MODELS: dict[str, str] = {
     # anthropic.claude-opus-5 / anthropic.claude-sonnet-5를 ON_DEMAND로 표시, converse_stream 200, temperature 400.
     # 키 "bedrock:<aws-region>:<Bedrock FM id>" — 호출 리전과 실제 modelId는 _bedrock_target()이 푼다.
     # 라벨의 채널 표기는 OpenAI 인리전처럼 소문자 리전 코드(DB model_name에 영구 기록, frontend channelRank가 rank 3으로 읽음).
+    # Opus 5.5 (v2.48.0, 2026-12-18 AWS 발표와 같은 날 측정, ADR-044): Seoul list-foundation-models가 anthropic.claude-opus-5-5를
+    # ON_DEMAND로 표시한다(그 전에는 INFERENCE_PROFILE 전용). converse_stream과 invoke_model 200. temperature 400과 forced
+    # tool_choice(tool/any) 400은 Global, US 채널과 같아서 기존 substring 규칙("opus-5", parity의 "opus-5-5")이 이 키에도 적용된다.
+    # 블록 안의 순서는 최신 모델 먼저다.
+    "bedrock:ap-northeast-2:anthropic.claude-opus-5-5": "Bedrock Claude Opus 5.5 (ap-northeast-2)",
     "bedrock:ap-northeast-2:anthropic.claude-opus-5": "Bedrock Claude Opus 5 (ap-northeast-2)",
     "bedrock:ap-northeast-2:anthropic.claude-sonnet-5": "Bedrock Claude Sonnet 5 (ap-northeast-2)",
     # Opus 4.5, Sonnet 4.5는 사용자 요청으로 모니터링 대상에서 제외 (2026-05-20).
@@ -320,6 +326,7 @@ def _anthropic_actual_id(model_id: str) -> str:
 # "fable-5"는 substring 매칭이라 fable-5-1(Fable 5.1)과 fable-5-2(Fable 5.2, 2026-11-09 temperature 400 실측)도, "opus-5"는 opus-5-5(Opus 5.5)도 포함한다
 # (Opus 5.5 temperature 400은 2026-09-23 converse_stream 실측).
 # "sonnet-5"는 sonnet-5-5(Sonnet 5.5)도, in-region 키 bedrock:ap-northeast-2:anthropic.claude-{opus,sonnet}-5도 포함한다(모두 2026-09-30 temperature 400 실측) — 판정은 키 전체 문자열로 한다.
+# in-region 키 bedrock:ap-northeast-2:anthropic.claude-opus-5-5(v2.48.0)도 "opus-5"를 포함한다(2026-12-18 temperature 400 측정).
 # "haiku-5"는 haiku-5-5(Haiku 5.5, 2026-10-07 temperature 400 실측) — haiku-4-5는 해당하지 않는다(v2.33.0).
 # "amazon.ergo"는 Amazon Ergo 1.0(global./us.amazon.ergo-1.0, 2026-12-02 temperature 400 실측, v2.46.0) — amazon.nova는 해당하지 않는다.
 _REASONING_MODEL_PATTERNS = ("opus-4-7", "opus-4-8", "opus-5", "fable-5", "sonnet-5", "haiku-5", "amazon.ergo")
