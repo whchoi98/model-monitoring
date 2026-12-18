@@ -94,6 +94,17 @@ v2.46.1은 GPT 6.3 Astra 3채널을 등록하지 않아 프로브와 벤치가 �
 할당량이 없는 상태로 배포해 세 채널이 429 오류 행만 남기는 경우에도 이 항목으로 되돌린다(`troubleshooting.md` "GPT 6.3 Astra 세 채널 429: 할당량 0").
 데이터를 지울 필요는 없다. 다시 v2.47.0 이상으로 올리면 그대로 이어진다.
 
+**v2.48.0을 되돌릴 때 (예상, v2.48.0은 아직 배포하지 않았다)**. v2.48.0은 서울 in-region Claude Opus 5.5 채널
+(`bedrock:ap-northeast-2:anthropic.claude-opus-5-5`) 한 개를 더한 릴리스이고 CDK env, IAM, DB 스키마를 바꾸지 않았다(`deploy.md` §5-21).
+그래서 되돌릴 때는 배포 직전의 backend, frontend 이미지 digest를 다시 배포한다. 직전 태그와 digest는 배포하기 전에 아래
+"배포 전 롤백 포인트 기록"대로 적어 둔다. 직전 이미지가 v2.46.1이면 v2.46.1 tag의 `cdk/`로 배포한다. 현재 `cdk/`에는 v2.47.0이 더한 env가
+있기 때문이다. v2.47.0과 함께 배포한 경우에는 위 v2.47.0 항목도 같이 적용되어 GPT 6.3 Astra 3채널도 등록되지 않는다. DB는 그대로 둔다.
+직전 이미지는 이 채널을 등록하지 않으므로 프로브가 멈추고 채널이 `/api/models`에 나오지 않는다. 이 채널의 `probe_results` 행과
+`price_history` 행은 DB에 남는다. 아래는 위 롤백 항목들과 같은 동작에서 추정한 것이고 해 보지는 않았다. v2.46.1의 기본 숨김 패턴은
+`Bedrock Claude Opus 5.5 (ap-northeast-2)` 라벨에 해당하지 않으므로 그 사이 쌓인 행은 조회 창이 지날 때까지 대시보드와
+`/reliability`(7일), `/cost`(30일)에 남는다. `/api/pricing`에는 이 채널이 나오지 않고 다음 PricingSync의 변경 목록에 채널 제외 1건이
+한 번 나온다. 데이터를 지울 필요는 없다. 다시 v2.48.0 이상으로 올리면 그대로 이어진다.
+
 **v2.39.0에서 v2.38.0으로 되돌릴 때 (과도 상태)**. v2.39.0은 CDK env(`BEDROCK_OPENAI_GPT_54_MODEL_ID`, 휴면 1P의
 `OPENAI_1P_GPT_54_MODEL_ID`)를 뺀 릴리스라 위 규칙대로 v2.38.0 tag의 `cdk/`로 v2.38.0 이미지 digest(`v2d64a44`, 값은
 `docs/reviews/2026-10-27-v238-deployment.md`)를 배포한다. 현재 `cdk/`로 v2.38.0 이미지만 넣으면 GPT 5.4 env가 없어 그 채널은 계속 빠진다.

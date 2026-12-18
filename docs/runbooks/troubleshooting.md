@@ -324,7 +324,7 @@ ORDER BY l.granted DESC, xact_age DESC;
 
 **배경**: PricingSync 태스크(`python -m pricing_sync_runner --once`, `rate(12 hours)`)가 공식 출처 4개에서 활성 49채널(v2.39.0)과 OpenAI 공식
 가격 9채널(표시 전용 `openai-list:<family_key>`, v2.31.0)의 단가(입력, 출력, 캐시, 긴 컨텍스트)를 읽는다. Bedrock agreement offer rate
-card(Bedrock Claude 18 + OpenAI 22, FM 17개를 순차 호출 — v2.39.0, 서울 in-region 2채널은 `APN2_*_standard`, v2.32.0), AWS Price List API(Nova 2.0 Lite, v2.46.0부터 Ergo 1.0 Global과 US), Anthropic
+card(Bedrock Claude 18 + OpenAI 22, FM 17개를 순차 호출 — v2.39.0, 서울 in-region 2채널은 `APN2_*_standard`, v2.32.0. v2.48.0의 서울 Claude Opus 5.5 채널은 오퍼가 2026-12-18부터 리전 접두가 없어 접두 없는 `*_standard` 값을 읽는다), AWS Price List API(Nova 2.0 Lite, v2.46.0부터 Ergo 1.0 Global과 US), Anthropic
 `https://platform.claude.com/docs/en/about-claude/pricing.md`(Claude Platform on AWS 8), OpenAI
 `https://developers.openai.com/api/docs/pricing.md`(OpenAI 공식 가격 9)다. 2026-10-27 확인으로 OpenAI 문서 Standard 표의 "cache writes" 열이
 "30m write"와 "12h write"로 바뀌어 OpenAI 공식 가격의 캐시 쓰기 두 필드는 동기화가 읽지 못한다(None 관측은 변경이 아니라 seed 값이 남는다, ADR-033 후속). 공식 값을 구하지 못한 채널은
