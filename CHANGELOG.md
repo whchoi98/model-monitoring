@@ -31,6 +31,10 @@
 - The GPT on AWS bench (26 channels), Claude API Features (7 models, 1,365 cells), the Claude Platform on AWS call rate and the OptimizePrompt targets are unchanged.
 - GPT on AWS 벤치(26채널), Claude API Features(7모델, 1,365셀), Claude Platform on AWS 호출 수, OptimizePrompt 대상은 그대로다.
 
+### Fixed
+- `anthropic` is pinned below 2.17 in `backend/requirements.txt`. The image build installs the newest SDK that the bounds allow, and the first v2.48.0 image got `anthropic` 2.23.0 where production (v2.46.1) runs 2.16.0. Since 2.17.0 (released 2026-12-03) the text of an API status error is `429 <message> (request_id: …, path: …, type: …)` instead of `Error code: 429 - {…}`, so the `error_message` of Claude Platform on AWS error rows would have changed with the deploy. `tests/test_cp_usage_cap.py` failed on that prefix in the Python 3.11 container (1 failed, 2,012 passed) and passes with the pin (2,013 passed). The retry and usage-cap rules match on substrings and status codes and gave the same result on both versions. The `openai` SDK moved from 3.63.0 to 3.74.1 in the same build and its error text is unchanged. The 2.17 upgrade is a separate review.
+- `backend/requirements.txt`의 `anthropic`을 2.17 미만으로 고정했다. 이미지 빌드는 범위 안의 최신 SDK를 설치하는데, 처음 빌드한 v2.48.0 이미지에는 `anthropic` 2.23.0이 설치됐고 운영(v2.46.1)은 2.16.0이다. 2.17.0(2026-12-03 공개)부터 API 상태 오류의 문자열이 `Error code: 429 - {…}`에서 `429 <메시지> (request_id: …, path: …, type: …)`로 바뀌어, 배포와 함께 Claude Platform on AWS 오류 행의 `error_message`가 달라졌을 것이다. Python 3.11 컨테이너에서 `tests/test_cp_usage_cap.py`가 이 접두사 때문에 실패했고(1개 실패, 2,012개 통과) 고정한 뒤에는 통과한다(2,013개 통과). 재시도와 사용량 상한 판정은 부분 문자열과 상태 코드로 하므로 두 버전에서 결과가 같았다. 같은 빌드에서 `openai` SDK는 3.63.0에서 3.74.1이 됐고 오류 문자열은 그대로다. 2.17 업그레이드는 따로 검토한다.
+
 ### Infra
 - No env, IAM or schema change: the two stacks already allow `arn:aws:bedrock:*::foundation-model/*` and the channel needs no model id env. Only comments changed in `scheduler-stack.ts` and `app-services-stack.ts`.
 - env, IAM, 스키마 변경이 없다. 두 스택이 `arn:aws:bedrock:*::foundation-model/*`을 이미 허용하고 이 채널에는 모델 id env가 필요 없다. `scheduler-stack.ts`와 `app-services-stack.ts`는 주석만 바뀌었다.
