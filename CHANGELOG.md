@@ -17,9 +17,15 @@
 - Checked on 2026-12-19 with 24 hours of the production trend API (15,344 rows): 2,412 of the 15,336 `success` rows had no `ttft_ms` (reasoning 1,877, code generation 528, others 7; 47 of 54 channels) and none lacked `total_latency_ms`. With the previous function the 54 TTFT lines were in 1,987 pieces and the TPS lines in 1,897. With this one both are in 61, the same as the response-time chart (8 failed calls on four channels), and the number of plotted values is the same (12,924 and 13,014). vitest 430 and the typecheck pass, and Playwright Chromium passes 161 on the production build. The new browser test fails with the previous function.
 - 2026-12-19에 운영 추이 API의 24시간 데이터(15,344행)로 확인했다. `success` 15,336행 중 `ttft_ms`가 빈 행은 2,412행이고(추론 1,877행, 코드 생성 528행, 나머지 7행, 54채널 중 47채널) `total_latency_ms`가 빈 행은 없다. 이전 함수에서는 54채널의 TTFT 선이 1,987개, TPS 선이 1,897개로 나뉘었다. 새 함수에서는 둘 다 61개로 응답속도 그래프와 같고(네 채널의 호출 실패 8행) 그리는 값의 수는 같다(12,924개, 13,014개). vitest 430개와 타입 검사가 통과하고 운영 빌드에서 Playwright Chromium 161개가 통과한다. 새 브라우저 테스트는 이전 함수에서 실패한다.
 
+### Infra
+- **Deployed on 2026-12-19 (07:23 to 07:25 UTC) as a frontend image only** (user instruction "푸쉬, 배포"). The frontend image `v47c4256` went out with the digest-pinned CDK from the `cdk/` of v2.46.1 (commit `0592668`): the backend URI was the one in production, the only template change was the image of the frontend task definition, and only `BedrockMonitor-AppServices` was deployed. The backend service and the seven scheduled tasks keep the v2.48.0 image `v64a9bee`, whose `backend/` code differs from this release by the version string. In production the three trend charts have the same number of line pieces (24 hours, 54 channels: 61 each, four channels broken by failed calls), the header shows `v2.48.1`, and there are no JS errors or 4xx and 5xx responses. No PR, merge or tag.
+- **2026-12-19(UTC 07:23부터 07:25까지)에 frontend 이미지만 배포했다**(사용자 지시 "푸쉬, 배포"). frontend 이미지 `v47c4256`을 v2.46.1의 `cdk/`(커밋 `0592668`)에 digest를 고정해 배포했다. backend URI는 운영 중인 값 그대로 넘겼고 템플릿 변경은 frontend 작업 정의의 이미지 한 건이며 `BedrockMonitor-AppServices`만 배포했다. backend 서비스와 예약 태스크 7개는 v2.48.0 이미지 `v64a9bee` 그대로이고 그 이미지의 `backend/` 코드는 이 릴리스와 버전 문자열만 다르다. 운영에서 세 추이 그래프의 선 개수가 같고(24시간, 54채널: 각각 61개, 호출 실패로 끊긴 채널 4개) 헤더는 `v2.48.1`이며 JS 오류와 4xx, 5xx 응답은 없다. PR, 병합, 태그는 없다.
+
 ### Docs
 - ADR-036 Consequences (the decision of 2026-12-19 and the current numbers; Claude Platform channels have such rows too, unlike the note of 2026-11-10), `frontend/src/lib/CLAUDE.md`, `frontend/src/components/CLAUDE.md`.
 - ADR-036 Consequences(2026-12-19 결정과 현재 수치. 2026-11-10 기록과 달리 Claude Platform 채널에도 같은 행이 있다), `frontend/src/lib/CLAUDE.md`, `frontend/src/components/CLAUDE.md`.
+- Deployment record `docs/reviews/2026-12-19-v2481-deployment.md`, the deploy runbook (§5-22, the path for a release that changes only the frontend), the rollback runbook ("v2.48.1을 되돌릴 때"), the production state in `CLAUDE.md` and README.
+- 배포 기록 `docs/reviews/2026-12-19-v2481-deployment.md`, 배포 런북(§5-22, frontend만 바뀐 릴리스의 경로), 롤백 런북("v2.48.1을 되돌릴 때"), `CLAUDE.md`와 README의 운영 상태.
 
 ## v2.48.0 — 2026-12-18
 

@@ -1863,6 +1863,52 @@ curl -s "https://$CF_DOMAIN/api/explorer/latest" | jq --arg k "$KEY" '{models: (
   (backend `sha256:cd60003c…7a1c5`, frontend `sha256:fc87ffce…3e31a`)이고 v2.46.1 tag의 `cdk/`로 배포한다
   (`rollback.md` "v2.48.0을 되돌릴 때").
 
+### 5-22. v2.48.1 배포 경로와 확인 (추이 그래프 표시 변경, frontend 이미지만)
+
+**2026-12-19에 배포했다(UTC 07:23:03부터 07:25:24까지).** 사용자가 같은 날 "측정 규칙은 그대로 두고 표시만 바꾸는 것"을 선택하고
+"푸쉬, 배포"라고 지시했다. 바뀐 코드가 `frontend/`뿐이라 frontend 이미지(`v47c4256`)만 빌드해 배포했다. backend 서비스와 예약 태스크 7개는
+v2.48.0 이미지 `v64a9bee` 그대로다. 배포 기록은 `docs/reviews/2026-12-19-v2481-deployment.md`에 있다.
+
+frontend만 바뀐 릴리스는 아래 순서로 배포한다. backend 이미지를 빌드하지 않으므로 그날의 최신 SDK가 설치되는 일이 없고 수집 경로를 건드리지 않는다.
+backend 코드가 한 줄이라도 바뀌었으면 이 경로를 쓰지 않고 두 이미지를 함께 배포한다(`git diff <운영 backend 커밋> HEAD -- backend/`로 확인한다.
+2026-12-19에는 `backend/main.py`의 버전 문자열 한 줄이었다).
+
+```bash
+REGION=ap-northeast-2
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+TAG="v$(git rev-parse --short HEAD)"
+
+# 1. frontend 이미지만 빌드해 push한다(§2-(b)의 Frontend 부분, RUM build arg 포함). 깨끗한 트리는 git archive로 꺼낸다.
+# 2. backend는 운영 중인 이미지 URI 그대로, frontend만 새 digest
+BE_TD=$(aws ecs describe-services --cluster bedrock-monitor --services backend --region $REGION \
+  --query 'services[0].taskDefinition' --output text)
+BE_URI=$(aws ecs describe-task-definition --task-definition "$BE_TD" --region $REGION \
+  --query 'taskDefinition.containerDefinitions[0].image' --output text)
+FE_DIGEST=$(aws ecr describe-images --repository-name bedrock-monitor-frontend --image-ids imageTag=$TAG \
+  --region $REGION --query 'imageDetails[0].imageDigest' --output text)
+FE_URI="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/bedrock-monitor-frontend:$TAG@$FE_DIGEST"
+
+# 3. GPT 6.3 Astra를 대기하는 동안은 v2.46.1의 cdk/(커밋 0592668)에서 실행한다(§5-21)
+npx cdk diff --exclusively BedrockMonitor-AppServices BedrockMonitor-Scheduler --no-change-set \
+  -c backendImage="$BE_URI" -c frontendImage="$FE_URI"
+# 기댓값: AppServices는 Frontend/TaskDef의 Image 한 줄, Scheduler는 "There were no differences".
+#   먼저 frontend도 운영 URI로 넣어 두 스택 모두 차이가 없는지 기준을 확인한다.
+npx cdk deploy --exclusively BedrockMonitor-AppServices --require-approval never \
+  -c backendImage="$BE_URI" -c frontendImage="$FE_URI"
+
+# 4. 확인: frontend 작업 정의의 리비전이 하나 올라가고 backend와 스케줄 7개의 이미지는 그대로다
+aws ecs describe-services --cluster bedrock-monitor --services backend frontend --region $REGION \
+  --query 'services[].[serviceName,taskDefinition,deployments[0].rolloutState]' --output text
+```
+
+- 2026-12-19 결과: `cdk diff`는 `Frontend/TaskDef` 이미지 교체 한 건, 스택 142초, frontend `:109`에서 `:110`, backend `:104` 그대로,
+  스케줄 7개의 이미지 그대로. CloudFront `/*`를 무효화했다.
+- 화면 확인(헤드리스 Chromium): 헤더 `v2.48.1`. 대시보드 `?hours=24&models=all`에서 TTFT, 응답속도, TPS 그래프의 선 개수와 끊긴 채널 수가
+  같다(2026-12-19에는 세 그래프 모두 선 54개가 61개로 나뉘었고 끊긴 채널은 호출 실패가 있던 4개였다). `.recharts-line-curve`의 `d` 속성에서
+  `M`의 수가 선이 나뉜 개수다. 그래프 아래 문구는 "출력 한도를 추론에 모두 써서 본문 없이 끝난 응답은…"으로 시작한다.
+- 이 배포 뒤 운영은 frontend와 backend의 이미지 태그가 다르다. 다음 CDK 배포에서는 §3 경고 블록의 확인 명령으로 두 URI를 서비스에서 읽는다.
+- 롤백은 배포 직전 frontend digest(`v64a9bee`, `sha256:5c52cc1d…8758d`)를 같은 명령으로 다시 배포하는 것이다(`rollback.md` "v2.48.1을 되돌릴 때").
+
 ## 6. 후속 배포 (코드만 변경 시)
 
 ⚠️ **신규 env가 추가된 릴리스(예: v2.20.0 `OPENAI_GLOBAL_BASE_URL`, v2.25.0 `OPENAI_US_BASE_URL` + `BEDROCK_OPENAI_GPT_6_ASTRA_MODEL_ID`, v2.27.0 `BEDROCK_OPENAI_GPT_6_{SOL,LUNA}_MODEL_ID`, v2.32.0 `BEDROCK_OPENAI_GPT_61_SOL_MODEL_ID`, v2.38.0 `BEDROCK_OPENAI_GPT_61_TERRA_MODEL_ID`, v2.44.0 `BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID`와 `BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID`, v2.45.0에 되살린 `BEDROCK_OPENAI_GPT_56_{SOL,TERRA,LUNA}_MODEL_ID`, v2.46.1의 secret `ERGO_AWS_ACCESS_KEY_ID`와 `ERGO_AWS_SECRET_ACCESS_KEY` — SSM 파라미터를 먼저 만든다, §4-0.7, v2.47.0 `BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID` — 할당량 조건이 맞은 뒤에만 배포한다, §5-20. v2.48.0은 새 env가 없지만 v2.47.0 위에 있어 현재 `cdk/`로 CDK를 배포하면 이 env도 함께 설정된다. 2026-12-19에는 v2.46.1의 `cdk/`로 배포해 설정하지 않았다, §5-21)에는 이미지-only
