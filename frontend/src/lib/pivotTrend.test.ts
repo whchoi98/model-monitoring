@@ -210,3 +210,50 @@ describe("per-model cadence gaps (v2.29.0)", () => {
       .toEqual([100, null, 110]);
   });
 });
+
+describe("successes without a value are bridged (v2.48.1)", () => {
+  // 추론 모델이 출력 한도를 추론에 모두 쓰면 본문 없이 success로 끝난다. 이 행은 ttft_ms와 tps가 null이고 total_latency_ms는 있다.
+  // 2026-12-19 운영 24시간: success 15,336행 중 ttft_ms null 2,412행(추론, 코드 생성 워크로드), total_latency_ms null 0행.
+  // point(…, null)이 그런 행이다(status "success", ttft_ms null).
+  const values = (rows: ReadonlyArray<Record<string, unknown>>) => rows.map((row) => row["Model A"]);
+
+  test("a success without a value does not break the line between its neighbours", () => {
+    const { seriesData } = pivotTrend([
+      point("Model A", "2026-12-19T01:00:00Z", 100),
+      point("Model A", "2026-12-19T01:05:00Z", null),
+      point("Model A", "2026-12-19T01:10:00Z", 120),
+    ], "ttft_ms", undefined, { cadenceSeconds: 300 });
+    expect(values(seriesData["Model A"])).toEqual([100, 120]);
+  });
+
+  test("bridged samples still count as collected: two in a row leave no cadence gap at a 5-minute cadence", () => {
+    // 값이 있는 두 점은 15분 20초 떨어져 있지만 그 사이 두 사이클 모두 수집됐다.
+    const { seriesData } = pivotTrend([
+      point("Model A", "2026-12-19T01:00:00Z", 100),
+      point("Model A", "2026-12-19T01:05:10Z", null),
+      point("Model A", "2026-12-19T01:10:05Z", null),
+      point("Model A", "2026-12-19T01:15:20Z", 130),
+    ], "ttft_ms", undefined, { cadenceSeconds: 300 });
+    expect(values(seriesData["Model A"])).toEqual([100, 130]);
+  });
+
+  test("a failed call next to a value-less success still breaks the line", () => {
+    const { seriesData } = pivotTrend([
+      point("Model A", "2026-12-19T01:00:00Z", 100),
+      point("Model A", "2026-12-19T01:05:00Z", null),
+      { ...point("Model A", "2026-12-19T01:10:00Z", null), status: "error" },
+      point("Model A", "2026-12-19T01:15:00Z", 120),
+    ], "ttft_ms", undefined, { cadenceSeconds: 300 });
+    expect(values(seriesData["Model A"])).toEqual([100, null, 120]);
+  });
+
+  test("a collection hole after a value-less success still breaks the line", () => {
+    // 01:05 뒤 25분 동안 행이 없다. 수집 공백은 본문 없는 응답과 달리 그대로 끊는다.
+    const { seriesData } = pivotTrend([
+      point("Model A", "2026-12-19T01:00:00Z", 100),
+      point("Model A", "2026-12-19T01:05:00Z", null),
+      point("Model A", "2026-12-19T01:30:00Z", 120),
+    ], "ttft_ms", undefined, { cadenceSeconds: 300 });
+    expect(values(seriesData["Model A"])).toEqual([100, null, 120]);
+  });
+});

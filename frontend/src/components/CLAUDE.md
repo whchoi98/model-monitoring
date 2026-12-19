@@ -41,7 +41,7 @@ React UI components for the monitoring dashboard (monitoring panels, shared UI p
 - `useAsyncResource` binds data to its query, aborts superseded reads, and preserves same-query results on failed refresh. Use `DataState` and `RefreshControls` for visible recovery.
 - `Dialog` supplies native modal focus/Escape/return behavior. `usePageTitle` prevents streamed fallback metadata from replacing the localized active title.
 - `MonitoringOverview` distinguishes coverage, observed success, and attention. Missing catalog counts remain unknown or use the collector's explicit expected count.
-- Charts retain real time intervals and missing-value gaps; `isolatedSampleTimes` keeps isolated successes visible in dense series.
+- Charts retain real time intervals and gaps at failed calls and missing collection cycles; a trend line joins the values around a success without a value (v2.48.1, `pivotTrend`); `isolatedSampleTimes` keeps isolated successes visible in dense series.
 
 ## Patterns
 - Color coding: emerald (good) → amber (warning) → rose (bad) — channel health (`HealthBadge`) and status palettes

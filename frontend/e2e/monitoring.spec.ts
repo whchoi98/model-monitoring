@@ -117,6 +117,26 @@ test("isolated successful measurements remain visible in dense charts", async ({
   await expect(chart.locator(".recharts-line").first().locator("circle")).toHaveCount(140);
 });
 
+test("a successful response without TTFT does not break the trend line while a failed call still does", async ({ page }) => {
+  const fixture = await mockApi(page);
+  // 5분 주기 24표본. 첫 모델은 여섯 번에 한 번 본문 없이 끝난 success(ttft_ms null), 둘째 모델은 한 번 호출 실패다.
+  const start = Date.now() - 23 * 300_000;
+  const data = Array.from({ length: 24 }, (_, index) => fixture.latest.slice(0, 2).map((row, model) => {
+    const failed = model === 1 && index === 12;
+    return {
+      ...row, timestamp: new Date(start + index * 300_000).toISOString(),
+      status: failed ? "error" : "success",
+      ttft_ms: failed || (model === 0 && index % 6 === 4) ? null : 200 + model * 100,
+    };
+  })).flat();
+  await page.route("**/api/auto-probe/trend*", (route) => route.fulfill({ json: data }));
+  await page.goto("/?hours=6");
+  const curves = page.getByRole("figure", { name: "TTFT 추이", exact: true }).locator(".recharts-line-curve");
+  await expect(curves).toHaveCount(2);
+  expect((await curves.nth(0).getAttribute("d"))?.match(/M/g)).toHaveLength(1);
+  expect((await curves.nth(1).getAttribute("d"))?.match(/M/g)).toHaveLength(2);
+});
+
 test("a paused display does not keep an expired running cycle marked active", async ({ page }) => {
   const fixture = await mockApi(page);
   await page.clock.install({ time: new Date() });

@@ -6,7 +6,8 @@ export type TrendMetric = "ttft_ms" | "total_latency_ms" | "tps";
 export interface PivotedTrend {
   modelNames: string[];
   chartData: TrendRow[];
-  /** Only a model's own samples belong to its line; explicit failures stay null. */
+  /** Only a model's own samples belong to its line. Failures and collection holes stay null (the line breaks);
+   *  a success without a value for this metric is left out, so the line joins its neighbours (v2.48.1). */
   seriesData: Record<string, TrendRow[]>;
 }
 
@@ -56,6 +57,9 @@ export function pivotTrend(
   const rows = new Map<number, TrendRow>();
   const series = new Map<string, Map<number, TrendRow>>();
   const seriesModelId = new Map<string, string>();
+  // 성공했지만 이 지표의 값이 없는 표본의 시각 (v2.48.1). 추론 모델이 출력 한도를 추론에 모두 쓰면 본문 없이
+  // success로 끝나 ttft_ms와 tps가 null이다(total_latency_ms는 있다). 측정 규칙은 그대로 두고(ADR-036) 선에서만 뺀다.
+  const valueless = new Map<string, Set<number>>();
 
   for (const d of data) {
     if (hasSelection && !selectedModels!.has(d.model_name)) continue;
@@ -67,12 +71,18 @@ export function pivotTrend(
       row = { timestamp: d.timestamp, time };
       rows.set(time, row);
     }
-    row[d.model_name] = d.status === "success" && d[metric] != null && Number.isFinite(d[metric]) ? d[metric] : null;
+    const succeeded = d.status === "success";
+    const value = succeeded && d[metric] != null && Number.isFinite(d[metric]) ? d[metric] : null;
+    row[d.model_name] = value;
     if (!series.has(d.model_name)) {
       series.set(d.model_name, new Map());
       seriesModelId.set(d.model_name, d.model_id);
+      valueless.set(d.model_name, new Set());
     }
     series.get(d.model_name)!.set(time, row);
+    // 같은 시각의 행이 겹치면 row 값처럼 마지막 행을 따른다.
+    if (succeeded && value === null) valueless.get(d.model_name)!.add(time);
+    else valueless.get(d.model_name)!.delete(time);
     if (options?.withRange && d.status === "success") {
       const lo = d[`${metric}_min` as keyof TrendPoint] as number | null | undefined;
       const hi = d[`${metric}_max` as keyof TrendPoint] as number | null | undefined;
@@ -96,14 +106,17 @@ export function pivotTrend(
     const points = Array.from(series.get(name)!.values()).sort((a, b) => a.time - b.time);
     const option = options?.cadenceSeconds;
     const cadence = typeof option === "function" ? option(seriesModelId.get(name) ?? name) : option;
+    const bridged = valueless.get(name)!;
     const withGaps: TrendRow[] = [];
+    // 직전 표본의 시각. 선에서 뺀 표본도 수집된 표본이므로 수집 공백은 이 시각부터 센다.
+    let lastSample: number | undefined;
     for (const point of points) {
-      const previous = withGaps[withGaps.length - 1];
-      if (cadence && previous && point.time - previous.time > (cadence + Math.min(cadence, 300)) * 1000) {
-        const time = previous.time + cadence * 1000;
+      if (cadence && lastSample !== undefined && point.time - lastSample > (cadence + Math.min(cadence, 300)) * 1000) {
+        const time = lastSample + cadence * 1000;
         withGaps.push({ time, timestamp: new Date(time).toISOString(), [name]: null });
       }
-      withGaps.push(point);
+      lastSample = point.time;
+      if (!bridged.has(point.time)) withGaps.push(point);
     }
     seriesData[name] = withGaps;
   }
