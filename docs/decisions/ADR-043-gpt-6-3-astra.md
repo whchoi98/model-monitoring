@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-12-11
-- **Related**: ADR-019 (Bedrock Mantle 경로), ADR-027 (GPT 6 Astra, US CRIS), ADR-030 (단가 자동 동기화), ADR-031 (호스트별 벤치 갈래), ADR-033 (Mantle 인리전 us-east-1 일원화), ADR-035 (모델 탐색 일일 검증 런), ADR-039 (GPT 6.2 Astra, GPT 6.2 Sol), v2.47.0(예정)
+- **Related**: ADR-019 (Bedrock Mantle 경로), ADR-027 (GPT 6 Astra, US CRIS), ADR-030 (단가 자동 동기화), ADR-031 (호스트별 벤치 갈래), ADR-033 (Mantle 인리전 us-east-1 일원화), ADR-035 (모델 탐색 일일 검증 런), ADR-039 (GPT 6.2 Astra, GPT 6.2 Sol), ADR-044 (v2.48.0 배포, 2026-12-19), v2.47.0(env 미배포)
 
 ## Context
 
@@ -37,6 +37,13 @@ GPT 6.2 Astra 세 채널은 매번 200이었다. us-east-1의 두 할당량은 �
 이 프로젝트는 Global 프로파일을 서울에서만 호출하므로 Global 채널에는 서울의 `L-1A0A5807`이, us-east-1에서 호출하는 US 채널에는
 us-east-1의 `L-490FC1B8`이 적용된다. us-east-1의 `L-1A0A5807`은 us-east-1에서 Global 프로파일을 호출할 때의 할당량이라 이 프로젝트의
 채널과는 관계가 없다. 서울의 GPT 6.2 Astra 글로벌 교차 리전 할당량(`L-F0746FB6`)은 적용값이 10,000,000이다.
+
+**2026-12-18 다시 확인**: 23:35 UTC에 세 채널을 두 번씩 호출했고(호스트 IAM 단기 토큰, Responses API 스트리밍) 모두 429였다. 오류 문구는
+Global과 US CRIS가 "Too many tokens, please wait before trying again.", Mantle us-east-1이 "Rate limit exceeded: tpm (InputTokens)"로
+위와 같다. 같은 방법으로 호출한 GPT 6.2 Astra 세 채널은 모두 200이었다. us-east-1의 `L-490FC1B8`과 서울의 `L-1A0A5807`은 적용값이 그대로
+0이고 두 코드 모두 증가 요청 이력이 없다. 사용자가 같은 날 GPT 6.3 Astra 배포를 대기하기로 했다("GPT 6.3 Astra는 대기 합니다.").
+2026-12-19에 v2.48.0 이미지를 배포하면서 이 ADR의 코드는 운영 이미지에 들어갔다. env `BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID`는 배포하지
+않아 세 채널이 등록되지 않는다(ADR-044, `docs/runbooks/deploy.md` §5-20과 §5-21).
 
 단가 출처:
 

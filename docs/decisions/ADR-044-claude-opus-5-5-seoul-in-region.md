@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-12-18
-- **Related**: ADR-028 (Claude Opus 5.5), ADR-030 (단가 자동 동기화), ADR-031 (Bedrock 서울 In-Region 채널), ADR-035 (모델 탐색 일일 검증 런), ADR-043 (GPT 6.3 Astra, v2.47.0 미배포), v2.48.0(예정)
+- **Related**: ADR-028 (Claude Opus 5.5), ADR-030 (단가 자동 동기화), ADR-031 (Bedrock 서울 In-Region 채널), ADR-035 (모델 탐색 일일 검증 런), ADR-043 (GPT 6.3 Astra, v2.47.0, env 미배포), v2.48.0(2026-12-19 배포)
 
 ## Context
 
@@ -79,7 +79,7 @@ temperature와 forced tool_choice 결과는 Global, US 채널과 같다(v2.27.0,
 
 ## Consequences
 
-| 항목 | v2.47.0 코드 | v2.48.0 코드 | 운영 (v2.46.1) |
+| 항목 | v2.47.0 코드 | v2.48.0 코드 | 결정 시점의 운영 (v2.46.1) |
 |------|--------------|--------------|----------------|
 | 활성 채널 | 56 | 57 (Bedrock 20 + Claude Platform on AWS 7 + OpenAI 30) | 53 |
 | Bedrock 채널 | 19 | 20 (Global 8 + US 9 + 서울 in-region 3) | 19 |
@@ -99,14 +99,29 @@ temperature와 forced tool_choice 결과는 Global, US 채널과 같다(v2.27.0,
 - 테스트: `backend/tests/test_opus55_inregion_catalog.py`(13건)가 이 결정을 고정한다. 백엔드 `pytest` 2,013건 통과(18건 건너뜀),
   프론트엔드 `vitest` 426건, CDK `jest` 115건, 브라우저 회귀(`e2e/visibility.spec.ts`, `e2e/channel-labels.spec.ts`, Chromium) 8건 통과.
 
-**아직 배포하지 않았다.** 운영은 v2.46.1, 53채널이다. v2.48.0 자체에는 CDK 변경과 DB 변경이 없다. 다만 v2.48.0은 v2.47.0 위에 있어서
-v2.47.0의 CDK 변경(GPT 6.3 Astra 모델 id env)과 함께 배포하면 GPT 6.3 Astra 세 채널도 등록된다. 두 릴리스를 함께 배포할지, 서울 채널을
-먼저 배포할지는 사용자가 정한다. 어느 경로도 아직 테스트하지 않았다(`docs/runbooks/deploy.md` §5-21).
+**2026-12-19에 배포했다(UTC 00:01:45부터 00:05:27까지).** 사용자가 2026-12-18에 "커밋, 푸쉬, 배포. GPT 6.3 Astra는 대기 합니다."라고
+지시했다. 운영은 v2.48.0, 54채널이다(Bedrock 20 = Global 8 + US 9 + 서울 in-region 3, Claude Platform on AWS 7, OpenAI 27). 이미지 태그는
+`v64a9bee`이고 브랜치 `feat/claude-opus-5-5-seoul`에서 빌드했다(backend는 커밋 `64a9bee`, frontend는 `frontend/` 트리가 같은 한 커밋 앞 `2b1425b`). main 병합과 태그는 하지 않았다.
+
+v2.48.0 자체에는 CDK 변경과 DB 변경이 없다. 다만 v2.48.0은 v2.47.0 위에 있어서
+현재 `cdk/`로 배포하면 v2.47.0의 CDK 변경(GPT 6.3 Astra 모델 id env)이 함께 배포되어 GPT 6.3 Astra 세 채널도 등록된다. 그래서 digest 고정
+CDK(`BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`)를 v2.46.1의 `cdk/`(main `0592668`)로 배포했다. `cdk diff`의 변경은
+task definition 9개의 이미지 교체뿐이었고 GPT 6.3 Astra 세 채널은 등록되지 않았다. 배포 직후 `/api/models`가 54개였고 그중 서울 키가 1개,
+GPT 6.3 Astra 키가 0개였다. 이 경로는 배포 전에 적어 둔 두 경로(두 릴리스를 함께 배포, 서울 채널을
+먼저 배포)와 다른 셋째 경로이고 앞의 두 경로는 실행한 적이 없다(`docs/runbooks/deploy.md` §5-21). 배포 기록은
+`docs/reviews/2026-12-19-v248-deployment.md`에 있다.
+
+위 표의 운영 컬럼은 결정 시점(v2.46.1)의 값이다. 배포 뒤 운영은 AutoProber 사이클당 54행, 모델 탐색 예제 92건, 단가 채널 64개,
+GPT 벤치 23채널이다. 2026-12-19 배포 뒤에 운영에서 확인한 값이고 자세한 결과는 배포 기록에 있다.
 
 ### 남은 일
 
-- 배포와 배포 후 확인(`docs/runbooks/deploy.md` §5-21). 배포하면 문서의 미배포 문구를 고친다.
-- README 그림(`docs/images/architecture/`)은 운영 구성을 표현한 것이라 다시 만들지 않았다. 운영 배포 뒤에 다시 만들 때
-  `scripts/readme-art/glance.py`의 `CLAUDE` 행렬 Opus 5.5 행에 서울 in-region 칸을 더하고, v2.47.0까지 함께 반영하면 채널 합계 57,
-  컬럼 합계(7, 19, 17, 14), `T`의 수치(사이클당 57행, 예제 95건, 단가 채널 68개)를 고친다.
-- 서울 in-region 채널의 CountTokens 지원 여부는 확인하지 않았다(v2.32.0의 Opus 5, Sonnet 5는 미지원이었다).
+- 배포는 2026-12-19에 했다. 배포 후 확인(`docs/runbooks/deploy.md` §5-21)의 결과는 배포 기록에 적는다. 문서의 v2.48.0 미배포 문구는
+  배포 뒤에 고쳤고 GPT 6.3 Astra env의 미배포 문구는 남겼다.
+- main 병합과 v2.48.0 태그는 하지 않았다.
+- README 그림(`docs/images/architecture/`)은 2026-12-19 배포 뒤에도 다시 만들지 않았다(v2.46 수치, 53채널). 다시 만들 때
+  `scripts/readme-art/glance.py`의 `CLAUDE` 행렬 Opus 5.5 행에 서울 in-region 칸을 더한다. 지금의 운영에 맞추면 채널 합계 54, 컬럼 합계(7, 18, 16, 13),
+  `T`의 수치(사이클당 54행, 예제 92건, 단가 채널 64개)이고 v2.47.0까지 함께 반영하면 채널 합계 57,
+  컬럼 합계(7, 19, 17, 14), `T`의 수치(사이클당 57행, 예제 95건, 단가 채널 68개)다.
+- 서울 in-region 채널의 CountTokens는 미지원이다. 2026-12-19에 패리티 프로브 `count_tokens`를 Converse와 InvokeModel에서 한 번씩 실행했고
+  둘 다 `ValidationException`("The provided model doesn't support counting tokens")이었다(v2.32.0의 Opus 5, Sonnet 5도 미지원이었다).
