@@ -378,6 +378,12 @@ describe("SchedulerStack", () => {
     for (const c of containers) expect(c.Environment).toContainEqual({ Name: name, Value: value });
   });
 
+  it("모든 스케줄 task def에 GPT-6.3 Astra model id가 주입된다 (v2.47.0)", () => {
+    const containers = Object.values(template.findResources("AWS::ECS::TaskDefinition")).flatMap((r: any) => r.Properties.ContainerDefinitions);
+    expect(containers).toHaveLength(7);
+    for (const c of containers) expect(c.Environment).toContainEqual({ Name: "BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID", Value: "openai.gpt-6.3-astra" });
+  });
+
   it("어느 스케줄 task def에도 GPT 5.4 model id가 없다 (v2.39.0 — 모니터링에서 뺐다)", () => {
     const containers = Object.values(template.findResources("AWS::ECS::TaskDefinition")).flatMap((r: any) => r.Properties.ContainerDefinitions);
     expect(containers).toHaveLength(7);

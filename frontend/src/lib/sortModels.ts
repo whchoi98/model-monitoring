@@ -16,6 +16,7 @@ export const FAMILY_ORDER = [
   "Claude Haiku 5.5",
   "Nova 2.0 Lite",
   "Ergo 1.0", // v2.46.0 (2026-12-02, ADR-041) — Nova 2.0 Lite와 함께 Amazon 묶음
+  "GPT 6.3 Astra", // v2.47.0 (2026-12-11, ADR-043) — 다른 Astra 라벨(6.2, 6)과 서로 포함하지 않는다
   "GPT 6.2 Astra",
   "GPT 6.2 Sol",
   "GPT 6.1 Sol",

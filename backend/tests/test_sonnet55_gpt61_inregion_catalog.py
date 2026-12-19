@@ -96,7 +96,8 @@ def test_seoul_inregion_channels_registered_with_region_code_labels():
     assert prober.AVAILABLE_MODELS["global.anthropic.claude-opus-5"] == "Bedrock Claude Opus 5 (Global)"
     assert prober.AVAILABLE_MODELS["us.anthropic.claude-sonnet-5"] == "Bedrock Claude Sonnet 5 (US)"
     inregion = [k for k in prober.AVAILABLE_MODELS if k.startswith("bedrock:")]
-    assert inregion == [_OPUS5_SEOUL, _SONNET5_SEOUL]
+    # v2.48.0: Opus 5.5도 2026-12-18부터 서울 ON_DEMAND — 블록 맨 앞에 온다(test_opus55_inregion_catalog.py)
+    assert inregion == ["bedrock:ap-northeast-2:anthropic.claude-opus-5-5", _OPUS5_SEOUL, _SONNET5_SEOUL]
 
 
 def test_seoul_inregion_keys_suppress_temperature():
@@ -240,9 +241,9 @@ _GPT61_SOL_KEYS = [
 
 
 def test_gpt61_sol_spec_follows_the_gpt62_specs():
-    """First until v2.43.x; v2.44.0 put GPT 6.2 Astra and GPT 6.2 Sol in front (newest first)."""
-    assert [family for _, family, _ in prober._OPENAI_MODEL_SPECS[:2]] == ["GPT 6.2 Astra", "GPT 6.2 Sol"]
-    assert prober._OPENAI_MODEL_SPECS[2] == (
+    """First until v2.43.x; v2.44.0 put GPT 6.2 Astra and GPT 6.2 Sol in front, v2.47.0 GPT 6.3 Astra (newest first)."""
+    assert [family for _, family, _ in prober._OPENAI_MODEL_SPECS[:3]] == ["GPT 6.3 Astra", "GPT 6.2 Astra", "GPT 6.2 Sol"]
+    assert prober._OPENAI_MODEL_SPECS[3] == (
         "BEDROCK_OPENAI_GPT_61_SOL_MODEL_ID", "GPT 6.1 Sol", ("global", "us", "us-east-1"))
 
 

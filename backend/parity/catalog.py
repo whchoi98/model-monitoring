@@ -172,6 +172,8 @@ FEATURE_IDS = [f["id"] for f in FEATURES]
 # 6.1 Terra 2026-10-27 Responses와 Chat Completions 각 3회. 6.1 Terra는 effort 기본값에서 12~21을 보고한다).
 # gpt-6.2-astra, gpt-6.2-sol(v2.44.0)도 같다 — 2026-11-17 Global CRIS에서 effort low 각 3회, effort high 각 1회 모두
 # reasoning_tokens 0(Responses와 Chat Completions).
+# gpt-6.3-astra(v2.47.0)는 재지 못했다 — 2026-12-11 이 계정의 할당량이 0 TPM이라 세 채널 모두 429였다. 같은 규칙("gpt-6" 미포함)을
+# 그대로 두고, 할당량이 생기면 같은 프로브 형태로 잰다(ADR-043 남은 일).
 # "haiku-5"는 Claude Haiku 5.5(v2.33.0) — Sonnet 5.5처럼 adaptive 전용(thinking.type.enabled 400, 2026-10-07 실측)이라
 # Sonnet 5.5와 같은 판정을 받게 넣는다. haiku-4-5는 걸리지 않는다. forced tool_choice는 200이라 아래 마커에는 넣지 않는다.
 # "amazon.ergo"는 Amazon Ergo 1.0(v2.46.0) — 항상 추론을 먼저 한다. 2026-12-02 실측: Converse는 reasoningContent 블록,

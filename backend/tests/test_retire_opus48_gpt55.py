@@ -40,12 +40,12 @@ def test_the_four_channels_are_out_of_the_catalog_and_the_cp_targets():
     assert tuple(s for s, _ in prober._ANTHROPIC_TARGETS) == pricing_sources._CP_TARGETS == (
         "fable-5-2", "fable-5-1", "opus-5-5", "opus-5", "sonnet-5-5", "sonnet-5", "haiku-5-5")
     families = [family for _, family, _ in prober._OPENAI_MODEL_SPECS]
-    # v2.44.0 added GPT 6.2 Astra and GPT 6.2 Sol in front (ADR-039), v2.45.0 put GPT 5.6 back at the end (ADR-040) —
-    # still no GPT 5.5
-    assert families == ["GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol",
-                        "GPT 6 Luna", "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna"]
+    # v2.44.0 added GPT 6.2 Astra and GPT 6.2 Sol in front (ADR-039), v2.45.0 put GPT 5.6 back at the end (ADR-040),
+    # v2.47.0 added GPT 6.3 Astra in front (ADR-043) — still no GPT 5.5
+    assert families == ["GPT 6.3 Astra", "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra",
+                        "GPT 6 Sol", "GPT 6 Luna", "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna"]
     assert prober._OPENAI_1P_MODEL_SPECS == []  # the dormant 1P specs were GPT 5.5 and 5.6 only, none came back
-    assert len(ACTIVE_MODELS) == 53  # 39 in v2.43.0, 45 in v2.44.0, 51 in v2.45.0
+    assert len(ACTIVE_MODELS) == 57  # 39 in v2.43.0, 45 in v2.44.0, 51 in v2.45.0, 53 in v2.46.0, 56 in v2.47.0
 
 
 def test_cp_discovery_leaves_claude_opus_4_8_unregistered():
@@ -120,7 +120,7 @@ def test_no_seed_offer_or_official_price_is_left_for_them():
 
 def test_the_bench_has_no_gpt_5_5_channel(monkeypatch):
     """15 channels in v2.43.0 (cris 10, mantle-us-east-1 5); v2.44.0 appended GPT 6.2 Astra and GPT 6.2 Sol, v2.45.0
-    GPT 5.6 Terra (Global, us-east-1)."""
+    GPT 5.6 Terra (Global, us-east-1), v2.47.0 GPT 6.3 Astra."""
     monkeypatch.setenv("OPENAI_API_KEY", "ABSK-fake")
     for env, url in (("OPENAI_US_EAST_1_BASE_URL", "https://e1"), ("OPENAI_GLOBAL_BASE_URL", "https://gl"),
                      ("OPENAI_US_BASE_URL", "https://us")):
@@ -129,8 +129,8 @@ def test_the_bench_has_no_gpt_5_5_channel(monkeypatch):
         monkeypatch.setenv(env, "openai.x")
     assert [family for family, _, _ in gptbench._BENCH_SPECS] == [
         "GPT 6 Astra", "GPT 6 Sol", "GPT 6 Luna", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6.2 Astra", "GPT 6.2 Sol",
-        "GPT 5.6 Terra"]
+        "GPT 5.6 Terra", "GPT 6.3 Astra"]
     chans = gptbench.bench_channels()
-    assert len(chans) == 23 and not [c for c in chans if c["family"] == "GPT 5.5"]
+    assert len(chans) == 26 and not [c for c in chans if c["family"] == "GPT 5.5"]
     lanes = gptbench.bench_lanes(chans)
-    assert {lane: len(items) for lane, items in lanes.items()} == {"cris": 15, "mantle-us-east-1": 8}
+    assert {lane: len(items) for lane, items in lanes.items()} == {"cris": 17, "mantle-us-east-1": 9}

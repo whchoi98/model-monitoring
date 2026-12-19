@@ -137,8 +137,11 @@ def test_production_env_registers_27_openai_channels(monkeypatch):
     assert len(openai) == 27  # Mantle us-east-1 10 + Global CRIS 10 + US CRIS 7 (21 in v2.44.0)
     by_region = {r: sum(1 for k in openai if k.split(":")[1] == r) for r in ("global", "us", "us-east-1")}
     assert by_region == {"global": 10, "us": 7, "us-east-1": 10}
-    assert openai == {k: v for k, v in ACTIVE_MODELS.items() if k.startswith("openai:")}
-    assert len(ACTIVE_MODELS) == 53  # Bedrock 19 + Claude Platform on AWS 7 + OpenAI 27 (51 until v2.46.0 added Amazon Ergo 1.0)
+    # the v2.45.0 env: the catalog of today minus the three GPT 6.3 Astra channels v2.47.0 added
+    assert openai == {k: v for k, v in ACTIVE_MODELS.items() if k.startswith("openai:") and "gpt-6.3-astra" not in k}
+    # Bedrock 20 + Claude Platform on AWS 7 + OpenAI 30 (51 until v2.46.0 added Amazon Ergo 1.0, 53 until v2.47.0 GPT 6.3 Astra,
+    # 56 until v2.48.0 the Seoul in-region channel of Claude Opus 5.5)
+    assert len(ACTIVE_MODELS) == 57
 
 
 def test_gpt56_ids_keep_the_gpt5_reasoning_marker_and_no_hide_pattern():
@@ -195,7 +198,8 @@ def test_bench_appends_gpt56_terra_to_both_lanes_and_leaves_sol_and_luna_out(mon
     for env, value in _PRODUCTION_ENV.items():
         monkeypatch.setenv(env, value)
     # the end of the list, not its old front seat: a deadline cut then falls on the returning channels first
-    assert gptbench._BENCH_SPECS[-1] == ("GPT 5.6 Terra", "BEDROCK_OPENAI_GPT_56_TERRA_MODEL_ID", ("global", "us-east-1"))
+    # (the last entry until v2.46.x; v2.47.0 appended GPT 6.3 Astra after it, skipped here without its env)
+    assert gptbench._BENCH_SPECS[-2] == ("GPT 5.6 Terra", "BEDROCK_OPENAI_GPT_56_TERRA_MODEL_ID", ("global", "us-east-1"))
     assert [family for family, _, _ in gptbench._BENCH_SPECS if family.startswith("GPT 5.")] == ["GPT 5.6 Terra"]
     chans = gptbench.bench_channels()
     assert len(chans) == 23  # 21 in v2.44.0
@@ -213,7 +217,8 @@ def test_bench_appends_gpt56_terra_to_both_lanes_and_leaves_sol_and_luna_out(mon
 
 def test_family_order_ends_with_the_gpt56_families():
     assert FAMILY_ORDER[-4:] == ("GPT 6 Luna", "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna")
-    assert len(FAMILY_ORDER) == 19  # 15 in v2.44.0, 18 in v2.45.0 (v2.46.0 added Ergo 1.0 after Nova 2.0 Lite)
+    # 15 in v2.44.0, 18 in v2.45.0 (v2.46.0 added Ergo 1.0 after Nova 2.0 Lite, v2.47.0 GPT 6.3 Astra in front of GPT 6.2 Astra)
+    assert len(FAMILY_ORDER) == 20
 
 
 @pytest.mark.parametrize("family", list(MODELS))

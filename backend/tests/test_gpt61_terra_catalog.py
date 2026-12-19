@@ -69,8 +69,9 @@ def _register(monkeypatch, model_env):
 # ---------------------------------------------------------------- GPT 6.1 Terra
 
 def test_gpt61_terra_spec_follows_gpt61_sol():
-    # v2.44.0: GPT 6.2 Astra and GPT 6.2 Sol come first, so the 6.1 pair is the third and fourth entry
-    assert prober._OPENAI_MODEL_SPECS[2:4] == [
+    # v2.44.0: GPT 6.2 Astra and GPT 6.2 Sol come first, so the 6.1 pair was the third and fourth entry;
+    # v2.47.0 put GPT 6.3 Astra in front of them, so it is the fourth and fifth
+    assert prober._OPENAI_MODEL_SPECS[3:5] == [
         ("BEDROCK_OPENAI_GPT_61_SOL_MODEL_ID", "GPT 6.1 Sol", ("global", "us", "us-east-1")),
         ("BEDROCK_OPENAI_GPT_61_TERRA_MODEL_ID", "GPT 6.1 Terra", ("global", "us", "us-east-1")),
     ]

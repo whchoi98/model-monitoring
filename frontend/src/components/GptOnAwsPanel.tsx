@@ -3,8 +3,9 @@
 import PageHeading from "./PageHeading";
 import { useT as usePageCopy } from "@/lib/i18n-context";
 
-// GPT on AWS (v2.18.0) — Bedrock Mantle 3P의 GPT 6 Astra / 6 Sol / 6 Luna / 6.1 Sol / 6.1 Terra / 6.2 Astra / 6.2 Sol / 5.6 Terra
-// 23채널 = Mantle 인리전 us-east-1 8 + CRIS 15 (v2.45.0에 GPT 5.6 Terra의 Global CRIS와 us-east-1을 되살렸다 — 사용자 요청 2026-11-25,
+// GPT on AWS (v2.18.0) — Bedrock Mantle 3P의 GPT 6 Astra / 6 Sol / 6 Luna / 6.1 Sol / 6.1 Terra / 6.2 Astra / 6.2 Sol / 6.3 Astra /
+// 5.6 Terra 26채널 = Mantle 인리전 us-east-1 9 + CRIS 17 (v2.47.0에 GPT 6.3 Astra의 Global·US CRIS·us-east-1을 더했다 — 사용자 요청
+// 2026-12-11, ADR-043. v2.45.0은 23채널 = Mantle 8 + CRIS 15: GPT 5.6 Terra의 Global CRIS와 us-east-1을 되살렸다 — 사용자 요청 2026-11-25,
 // ADR-040. v2.44.0은 21채널 = Mantle 7 + CRIS 14: GPT 6.2 Astra와 GPT 6.2 Sol의 Global·US CRIS·us-east-1을 더했다 — 사용자 요청
 // 2026-11-17, ADR-039. v2.43.0은 15채널 = Mantle 5 + CRIS 10: GPT 5.6 Terra(Global, us-east-1)와 GPT 5.5(us-east-1)를 뺐다 — 사용자 결정
 // 2026-11-10, ADR-038. 그 전 18채널 = Mantle 7 + CRIS 11: 5.6 Terra Global CRIS v2.20.1 + Astra Global·US CRIS v2.25.1
@@ -44,7 +45,7 @@ const RANGE_OPTIONS = [
   { hours: 168, labelKo: "7일", labelEn: "7d" },
 ];
 
-// 이중 인코딩으로 23개 라인 구분(v2.45.0, v2.44.0은 21개, v2.43.0은 15개): 색 = 리전, 선 패턴 = 모델 family — (리전, family) 쌍이 모두 고유.
+// 이중 인코딩으로 26개 라인 구분(v2.47.0, v2.45.0은 23개, v2.44.0은 21개, v2.43.0은 15개): 색 = 리전, 선 패턴 = 모델 family — (리전, family) 쌍이 모두 고유.
 // (초기 버전의 초록 8단계는 구분 불가 피드백 → 리전 색 × family 패턴으로 교체)
 const REGION_COLORS: Record<string, string> = {
   "us-east-1": "#3b82f6", // blue — v2.38.0부터 모든 family의 유일한 Mantle 인리전
@@ -54,11 +55,13 @@ const REGION_COLORS: Record<string, string> = {
   "US": "#db2777",        // pink-600 — US CRIS (us-east-1 라우팅, Astra v2.25.1, Sol/Luna v2.28.0, 6.1 Sol v2.32.0)
 };
 
-// family별 선 패턴 8종 — 모두 달라야 한다(GptOnAwsPanel.test.ts가 고정). v2.43.0에 GPT 5.6 Terra(실선)와 GPT 5.5(파선)를 뺐고,
+// family별 선 패턴 9종 — 모두 달라야 한다(GptOnAwsPanel.test.ts가 고정). v2.43.0에 GPT 5.6 Terra(실선)와 GPT 5.5(파선)를 뺐고,
 // v2.44.0의 GPT 6.2 Astra는 비어 있던 실선을, GPT 6.2 Sol은 v2.39.0에 GPT 5.4와 함께 빠진 점선을 쓴다. v2.45.0에 돌아온 GPT 5.6
-// Terra는 실선이 6.2 Astra 차지라 GPT 5.5가 쓰던 파선("7 4")을 쓴다. 범례 스와치(선 38px)에
+// Terra는 실선이 6.2 Astra 차지라 GPT 5.5가 쓰던 파선("7 4")을 쓴다. v2.47.0의 GPT 6.3 Astra는 기존 패턴을 그대로 두고 아홉 번째
+// 패턴(짧은 파선 둘 묶음, 주기 20px)을 쓴다 — 고른 간격의 파선("7 4")과 달리 두 개씩 묶여 보인다. 범례 스와치(선 38px)에
 // 한 주기 이상 보이도록 가장 긴 주기(6.1 Terra 36px)를 기준으로 맞췄다.
 export const FAMILY_DASH: Record<string, string | undefined> = {
+  "GPT 6.3 Astra": "4 3 4 9",     // 짧은 파선 둘 묶음 (v2.47.0)
   "GPT 6.2 Astra": undefined,     // 실선 (v2.44.0)
   "GPT 6.2 Sol": "2 4",           // 점선 (v2.44.0)
   "GPT 6.1 Sol": "16 4 4 4",      // 긴 파선 + 짧은 파선 (GPT 6 Sol "16 4" 계열, 주기 28px)
@@ -73,7 +76,7 @@ export const FAMILY_DASH: Record<string, string | undefined> = {
 // 한 열로 되살렸다(GPT 5.5는 빠진 그대로). 어느 목록에도 없는 family의 카드는 "기타" 열로 보낸다(조용히 사라지지 않게).
 export const FAMILY_GROUPS = [
   { key: "gpt-6", en: "GPT 6.x generation", ko: "GPT 6.x 세대",
-    families: ["GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol", "GPT 6 Luna"] },
+    families: ["GPT 6.3 Astra", "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol", "GPT 6 Luna"] },
   { key: "gpt-5", en: "GPT 5.x generation", ko: "GPT 5.x 세대",
     families: ["GPT 5.6 Terra"] },
 ] as const;
@@ -107,7 +110,7 @@ export function regionOf(name: string): string {
  * (예전처럼 GPT 5.4로 접지 않는다 — 선 패턴은 undefined, 즉 실선). v2.39.0에 뺀 GPT 5.4와 v2.43.0에 뺀 GPT 5.5도 ""
  * — 그 행은 백엔드가 숨긴다. GPT 5.6은 v2.45.0에 되살렸다(벤치 대상은 5.6 Terra뿐이고 Sol, Luna는 이름만 읽는다).
  */
-const FAMILY_RE = /\bGPT (6\.2 (?:Astra|Sol)|6\.1 (?:Sol|Terra)|6 (?:Astra|Sol|Luna)|5\.6 (?:Sol|Terra|Luna))(?= \(|$)/;
+const FAMILY_RE = /\bGPT (6\.3 Astra|6\.2 (?:Astra|Sol)|6\.1 (?:Sol|Terra)|6 (?:Astra|Sol|Luna)|5\.6 (?:Sol|Terra|Luna))(?= \(|$)/;
 
 export function familyOf(name: string): string {
   const m = name.match(FAMILY_RE);
@@ -228,17 +231,19 @@ export function toChartData(
 }
 
 /** 차트 범례 — 스크롤 상태(숨은 항목 수)를 이 컴포넌트에만 두어, 휴대폰에서 범례를 스크롤해도
- *  23개 라인의 LineChart 전체가 다시 그려지지 않게 한다. */
+ *  26개 라인의 LineChart 전체가 다시 그려지지 않게 한다. */
 function BenchLegend({ names, resetKey }: { names: string[]; resetKey: string }) {
   const { lang } = useLang();
   const L = (en: string, ko: string) => (lang === "en" ? en : ko);
   const legend = useLegendBelowFold(resetKey);
   return (
     <>
-      {/* 휴대폰 폭에서는 23개 중 6개 남짓만 보이므로 아래 안내 줄이 숨은 항목 수를 알려 준다(sm 미만만, 데스크톱은 그대로).
-          2열 배치는 라벨이 2~3줄로 접혀 보이는 항목 수가 늘지 않아(390px 6개, 320px 4개) 쓰지 않았다. */}
+      {/* 휴대폰 폭에서는 26개 중 6개 남짓만 보이므로 아래 안내 줄이 숨은 항목 수를 알려 준다(sm 미만만, 데스크톱은 그대로).
+          2열 배치는 라벨이 2~3줄로 접혀 보이는 항목 수가 늘지 않아(390px 6개, 320px 4개) 쓰지 않았다.
+          xl(1280px)부터는 최대 높이가 192px이다: 26개는 1280px에서 144px에 다 들어가지 않아 아래쪽 항목이 가려졌다(23개는
+          들어갔다, v2.47.0 — e2e가 1280px에서 가려진 항목이 없는 것을 고정). */}
       <ul ref={legend.ref} aria-label={lang === "en" ? "Chart legend" : "차트 범례"} tabIndex={0}
-          className="mt-3 flex max-h-36 flex-wrap gap-x-4 gap-y-2 overflow-y-auto rounded-md p-1 text-xs text-gray-400">
+          className="mt-3 flex max-h-36 flex-wrap gap-x-4 gap-y-2 overflow-y-auto rounded-md p-1 text-xs text-gray-400 xl:max-h-48">
         {names.map((name) => (
           <li key={name} className="flex min-w-0 items-center gap-2">
             <svg aria-hidden="true" width="40" height="8" viewBox="0 0 40 8" className="shrink-0">
@@ -433,8 +438,8 @@ export default function GptOnAwsPanel() {
             <summary>{L("Measurement method and metrics", "측정 방법과 지표")}</summary>
             <div className="ui-panel-muted mt-3"><p className="text-sm text-gray-500 mt-1">
             {L(
-              "Precision latency measurements for GPT 6.2 Astra, 6.2 Sol, 6.1 Sol, 6.1 Terra, 6 Astra, 6 Sol, 6 Luna and 5.6 Terra across 23 Bedrock Mantle (us-east-1) and cross-region channels. Each 15-minute cycle makes 10 sequential calls per channel with a fixed ~55.8k-token cached prompt. TTFB = first stream event, GAP ≈ server-side thinking.",
-              "Bedrock Mantle(us-east-1) 및 교차 리전 23개 채널의 GPT 6.2 Astra, 6.2 Sol, 6.1 Sol, 6.1 Terra, 6 Astra, 6 Sol, 6 Luna, 5.6 Terra 정밀 레이턴시 측정입니다. 15분마다 채널당 10회 순차 호출하며, 약 55.8k 토큰의 고정 캐시 프롬프트를 사용합니다. TTFB = 첫 스트림 이벤트, GAP ≈ 서버측 thinking 시간.",
+              "Precision latency measurements for GPT 6.3 Astra, 6.2 Astra, 6.2 Sol, 6.1 Sol, 6.1 Terra, 6 Astra, 6 Sol, 6 Luna and 5.6 Terra across 26 Bedrock Mantle (us-east-1) and cross-region channels. Each 15-minute cycle makes 10 sequential calls per channel with a fixed ~55.8k-token cached prompt. TTFB = first stream event, GAP ≈ server-side thinking.",
+              "Bedrock Mantle(us-east-1) 및 교차 리전 26개 채널의 GPT 6.3 Astra, 6.2 Astra, 6.2 Sol, 6.1 Sol, 6.1 Terra, 6 Astra, 6 Sol, 6 Luna, 5.6 Terra 정밀 레이턴시 측정입니다. 15분마다 채널당 10회 순차 호출하며, 약 55.8k 토큰의 고정 캐시 프롬프트를 사용합니다. TTFB = 첫 스트림 이벤트, GAP ≈ 서버측 thinking 시간.",
             )}
           </p></div>
           </details>
@@ -498,9 +503,10 @@ export default function GptOnAwsPanel() {
               md 2열, lg 3열
               (열이 4개인 그룹은 lg 2×2, xl 4열 — lg 4열은 카드 폭이 너무 좁다. 열이 5개인 그룹(GPT 6.x, v2.38.0)은
               lg 3열 두 줄, 1800px부터 5열 — 본문이 최대 폭 1680px에 닿아야 카드가 약 300px이 된다(1600px 5열은 약 266px라
-              지표 숫자가 붙는다). xl 4열이면 마지막 열만 둘째 줄에 남는다). 열이 6개 이상인 그룹(GPT 6.x 7열, v2.44.0)은
-              lg 3열, 1480px부터 4열 — 7열이 4 + 3 두 줄이 되어 첫 줄이 GPT 6.2와 6.1, 둘째 줄이 GPT 6 세대다(1800px 5열이면
-              5 + 2로 6 세대가 두 줄에 갈린다). 1480px에서 카드가 약 306px이고, 1400px 4열은 286px라 지표 숫자가 붙는다.
+              지표 숫자가 붙는다). xl 4열이면 마지막 열만 둘째 줄에 남는다). 열이 6개 이상인 그룹(GPT 6.x 8열, v2.47.0 — v2.44.0~v2.46.x는 7열)은
+              lg 3열, 1480px부터 4열 — v2.47.0의 8열은 4 + 4 두 줄이 되어 첫 줄이 GPT 6.3 Astra, 6.2 Astra, 6.2 Sol, 6.1 Sol, 둘째 줄이
+              6.1 Terra와 GPT 6 세대다(v2.44.0~v2.46.x의 7열은 4 + 3이었다. 더 넓은 화면에서도 4열 그대로다).
+              1480px에서 카드가 약 306px이고, 1400px 4열은 286px라 지표 숫자가 붙는다.
               알 수 없는 family의 카드는 마지막 "기타" 열로 모은다. */}
           <div className="space-y-6">
             {groups.map((group) => (

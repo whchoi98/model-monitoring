@@ -38,6 +38,7 @@ CLAUDE_LONG = {"claude-haiku-5-5": {"global": (0.5, 2.5, 0.05, 0.625), "cp": (0.
                                     "us": (0.55, 2.75, 0.055, 0.6875)}}
 LONG = ("long_input", "long_output", "long_cache_read", "long_cache_write")
 GPT_STANDARD = {  # US CRIS와 모든 in-region 채널 — GPT 순서
+    "gpt-6.3-astra": (0.44, 11, 17.6, 66, 0.88, 22),  # 2026-12-11 오퍼 — GPT 6.2 Astra와 같은 값
     "gpt-6.2-astra": (0.44, 11, 17.6, 66, 0.88, 22), "gpt-6.2-sol": (0.11, 2.75, 4.4, 16.5, 0.22, 5.5),  # 2026-11-17 오퍼
     "gpt-6.1-sol": (0.11, 2.75, N, N, N, N),  # 오퍼의 긴 컨텍스트 출력이 짧은 컨텍스트보다 낮다: 긴 컨텍스트 없음
     "gpt-6.1-terra": (0.055, 1.375, 2.2, 8.25, 0.11, 2.75),  # 2026-10-27 오퍼 — 긴 컨텍스트 출력 8.25 > 5.5, 정상값
@@ -48,6 +49,7 @@ GPT_STANDARD = {  # US CRIS와 모든 in-region 채널 — GPT 순서
     "gpt-5.6-luna": (0.022, 0.275, 0.44, 1.98, 0.044, 0.55),
 }
 GPT_GLOBAL = {  # Global CRIS
+    "gpt-6.3-astra": (0.4, 10, 16, 60, 0.8, 20),
     "gpt-6.2-astra": (0.4, 10, 16, 60, 0.8, 20), "gpt-6.2-sol": (0.1, 2.5, 4, 15, 0.2, 5),
     "gpt-6.1-sol": (0.1, 2.5, N, N, N, N),
     "gpt-6.1-terra": (0.05, 1.25, 2, 7.5, 0.1, 2.5),
@@ -57,6 +59,7 @@ GPT_GLOBAL = {  # Global CRIS
     "gpt-5.6-luna": (0.02, 0.25, 0.4, 1.8, 0.04, 0.5),
 }
 OPENAI_LIST = {  # 입력, 출력, 그다음 GPT 순서 — OpenAI 문서 Standard 표
+    "gpt-6.3-astra": (8, 40, 0.4, 10, 16, 60, 0.8, 20),  # 2026-12-11 문서(캐시 쓰기 = "30m write" 열)
     "gpt-6.2-astra": (8, 40, 0.4, 10, 16, 60, 0.8, 20),  # 2026-11-17 문서(캐시 쓰기 = "30m write" 열)
     "gpt-6.2-sol": (2, 10, 0.1, 2.5, 4, 15, 0.2, 5),
     "gpt-6.1-sol": (2, 10, 0.1, 2.5, 4, 15, 0.2, 5),  # OpenAI 문서의 긴 컨텍스트 출력 15는 그대로
@@ -118,8 +121,8 @@ def _add(eng, model_id, inp, out, status="seed", **extras):
         s.commit()
 
 
-def test_the_active_set_has_53_channels_plus_ten_openai_list_channels():
-    assert len(ACTIVE) == 63
+def test_the_active_set_has_57_channels_plus_eleven_openai_list_channels():
+    assert len(ACTIVE) == 68  # 63 in v2.46.0 (53 + 10), 67 in v2.47.0 (56 + 11)
     assert sorted(i.family_key for i in ACTIVE.values() if i.channel == "openai_list") == sorted(OPENAI_LIST)
 
 
@@ -145,7 +148,7 @@ def test_seed_extra_returns_a_copy():
 
 def test_new_seed_rows_carry_the_extras_and_a_rerun_changes_nothing(engine, caplog):
     with caplog.at_level(logging.INFO, logger="pricing_seed"):
-        assert ensure_seed(engine, ACTIVE) == 63
+        assert ensure_seed(engine, ACTIVE) == 68
     rows = _rows(engine)
     assert set(rows) == set(ACTIVE)
     for model_id, row in rows.items():
@@ -166,7 +169,7 @@ def test_v230_seed_rows_get_only_their_null_extras_filled(engine, caplog):
     _add(engine, OPUS5_US, 5.0, 25.0)                            # not the seed value (5.5 / 27.5): left alone
     _add(engine, SOL_G, 2.0, 10.0, status="verified")            # only status='seed' rows are filled
     with caplog.at_level(logging.INFO, logger="pricing_seed"):
-        assert ensure_seed(engine, ACTIVE) == 63 - 7              # the return value still counts inserted rows only
+        assert ensure_seed(engine, ACTIVE) == 68 - 7              # the return value still counts inserted rows only
     assert "Price seed filled cache/long-context fields on 5 rows" in caplog.messages
     rows = _rows(engine)
     for model_id in (OPUS_G, SOL61_E1, NOVA_ID, CP_OPUS5):
@@ -196,7 +199,7 @@ def test_a_value_committed_between_the_snapshot_and_the_update_is_kept(engine):
             raced.append(statement)
             cursor.execute("UPDATE price_history SET cache_read_per_mtok = 0.3 WHERE model_id = ?", (OPUS_G,))
 
-    assert ensure_seed(engine, ACTIVE) == 63 - 1
+    assert ensure_seed(engine, ACTIVE) == 68 - 1
     event.remove(engine, "before_cursor_execute", concurrent_sync)
     assert raced, "the fill UPDATE never ran"
     row = _rows(engine)[OPUS_G]

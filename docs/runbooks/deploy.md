@@ -1584,9 +1584,288 @@ aws iam get-access-key-last-used --profile "$ERGO_PROFILE" --access-key-id "$AKI
 - 롤백: v2.46.0 이미지 `v0d09fbc`를 현재 `cdk/`로 배포한다. secret 두 개는 계속 주입되지만 v2.46.0 코드는 읽지 않아 Ergo가
   태스크 역할로 돌아간다. SSM 파라미터는 지우지 않는다(`rollback.md` "v2.46.1에서 v2.46.0으로 되돌릴 때").
 
+### 5-20. v2.47.0 배포 경로와 확인 (GPT-6.3 Astra)
+
+**GPT 6.3 Astra env는 아직 배포하지 않았다(2026-12-19 현재).** 운영은 v2.48.0, 54채널이다(§5-21). v2.47.0 코드는 운영 이미지에 있지만
+env `BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID`가 없어 세 채널이 등록되지 않는다. 2026-12-11, 2026-12-12, 2026-12-18에 GPT 6.3 Astra 세 채널이 모두 HTTP 429였다.
+이 계정에 적용된 Service Quotas 두 개가 0 TPM이기 때문이다(US 채널은 us-east-1의 `L-490FC1B8` cross-region, 서울에서 호출하는
+Global 채널은 서울의 `L-1A0A5807` global cross-region).
+Mantle us-east-1 채널도 429였고 그 원인은 확인하지 못했다. 2026-12-18에 다시 확인했을 때도 두 할당량의 적용 값은 0.0이었고 증가 요청
+이력은 없었다. 같은 방법으로 호출한 대조군 GPT 6.2 Astra는 세 채널 모두 200이었다(ADR-043). 사용자가 2026-12-18에 GPT 6.3 Astra 배포를
+대기하기로 했다. **아래 0번 조건이 둘 다 맞기 전에는 배포하지 않는다.** 조건 전에 배포하면
+세 채널이 회차마다 오류 행만 남긴다. 아래 1번부터의 기댓값은 코드와 테스트에서 읽은 값이고 운영에서 본 값이 아니다. 지연 시간,
+벤치 요청 형태(`cached_tokens`), `reasoning_tokens`는 측정하지 못했다(ADR-043).
+
+이 절의 수치는 v2.47.0만의 값이다. 코드는 그 위에 v2.48.0(서울 in-region Claude Opus 5.5 한 채널, §5-21)을 더한 상태이고 운영도 2026-12-19부터 v2.48.0이라서, 이 절의 절차로 env를
+배포하면 채널 수가 하나씩 많다(56이 아니라 57). 달라지는 기댓값은 §5-21에 있다.
+
+**배포 경로**: 새 env 한 개(`BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID=openai.gpt-6.3-astra`)가 있어 이미지-only 경로(§6)는 쓰지 않는다.
+backend 서비스와 스케줄 태스크 7개에 env가 설정되도록 **digest 고정 CDK로 `BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`**를 배포한다
+(§3 경고, jest가 두 스택의 env를 고정). Global, US 프로파일 id는 prober가 이 값에서 파생한다. 이미지만 배포하면 세 채널이 오류 없이 빠진다.
+IAM, DB 스키마 변경은 없다. backend 기동 seed가 3채널과 `openai-list:gpt-6.3-astra` 단가 행을 추가한다. 활성 채널이 53에서 56이 된다.
+사용자 요청(2026-12-11), 자세히는 ADR-043.
+
+```bash
+REGION=ap-northeast-2
+CF_DOMAIN=$(aws cloudformation describe-stacks --region $REGION --stack-name BedrockMonitor-Edge \
+  --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDomain'].OutputValue" --output text)
+
+# 0. 배포 전 조건 — 0-1과 0-2가 둘 다 맞기 전에는 배포하지 않는다
+# 0-1. Service Quotas의 적용값이 0보다 큰지 — 교차 리전 할당량은 호출하는 리전의 것이 적용된다
+#   US 채널(us-east-1에서 호출)
+aws service-quotas get-service-quota --service-code bedrock --quota-code L-490FC1B8 --region us-east-1 \
+  --query 'Quota.[QuotaName, Value]' --output text
+#   Global 채널(서울에서 호출)
+aws service-quotas get-service-quota --service-code bedrock --quota-code L-1A0A5807 --region $REGION \
+  --query 'Quota.[QuotaName, Value]' --output text
+# 기댓값: 두 값 모두 0보다 크다. 2026-12-12에는 둘 다 0이었다(AWS 기본값은 각각 2,000,000, 둘 다 조정 가능, 변경 요청 이력 없음).
+#   0이면 그 리전의 Service Quotas에서 상향을 요청하고(콘솔 또는 aws service-quotas request-service-quota-increase, 요청 값은
+#   사용자가 정한다) 승인된 뒤에 다시 확인한다. 서울의 L-1A0A5807 항목은 2026-12-11 22:18 UTC에는 없었고 2026-12-12 02:24 UTC에
+#   있었다. us-east-1에도 같은 코드의 항목이 있지만(적용값 0) us-east-1에서 Global 프로파일을 호출할 때의 할당량이라 이 프로젝트의
+#   채널과는 관계가 없다.
+
+# 0-2. 세 채널의 단건 호출이 200인지 (Mantle us-east-1 포함)
+#   2026-12-11 확인과 같은 방식이다: 호스트 IAM 자격으로 만든 단기 Bedrock 토큰(Bearer), Responses API 스트리밍.
+#   openai와 aws-bedrock-token-generator가 설치된 Python으로 실행한다(backend/requirements.txt). 운영 장기 키는 쓰지 않는다.
+python3 - <<'PY'
+from aws_bedrock_token_generator import provide_token
+from openai import APIStatusError, OpenAI
+
+CHANNELS = [
+    ("Global",    "ap-northeast-2", "https://bedrock-runtime.ap-northeast-2.amazonaws.com/openai/v1", "global.openai.gpt-6.3-astra"),
+    ("US",        "us-east-1",      "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",      "us.openai.gpt-6.3-astra"),
+    ("us-east-1", "us-east-1",      "https://bedrock-mantle.us-east-1.api.aws/openai/v1",             "openai.gpt-6.3-astra"),
+]
+for label, region, base_url, model in CHANNELS:
+    client = OpenAI(api_key=provide_token(region=region), base_url=base_url, max_retries=0, timeout=90)
+    try:
+        stream = client.responses.create(model=model, input="Hello!", stream=True)
+        text = "".join(e.delta for e in stream if e.type == "response.output_text.delta")
+        print(label, 200, repr(text[:40]))
+    except APIStatusError as exc:
+        print(label, exc.status_code, str(exc)[:160])
+PY
+# 기댓값: 세 줄 모두 200. 2026-12-11과 2026-12-12에는 세 줄 모두 429였다 — Global과 US는 "Too many tokens, please wait before trying again.",
+#   Mantle us-east-1은 "Rate limit exceeded: tpm (InputTokens)". Mantle은 적용된 할당량이 0이 아닌데도(입력 L-69D02AF3 1,000,000,
+#   출력 L-847533F4 100,000 TPM) 429였으므로 0-1이 맞아도 이 호출로 따로 확인한다. 같은 날 GPT 6.2 Astra 세 채널은 같은 방식으로 모두 200이었다.
+#   한 줄이라도 200이 아니면 배포하지 않는다.
+
+# --- 여기부터는 0번이 맞은 뒤, §2와 §3으로 이미지와 두 스택을 배포한 다음에 본다 ---
+
+# 1. 작업 정의 — 새 env가 있는지(backend와 스케줄 7개)
+for td in $(aws ecs describe-services --cluster bedrock-monitor --services backend --region $REGION --query 'services[0].taskDefinition' --output text) \
+  $(for n in $(aws scheduler list-schedules --region $REGION --query 'Schedules[?starts_with(Name, `BedrockMonitor`)].Name' --output text); do
+      aws scheduler get-schedule --name $n --region $REGION --query 'Target.EcsParameters.TaskDefinitionArn' --output text; done); do
+  aws ecs describe-task-definition --task-definition $td --region $REGION \
+    --query 'length(taskDefinition.containerDefinitions[0].environment[?contains(name, `GPT_63`)])' --output text
+done
+# 기댓값: 줄마다 1
+
+# 2. 카탈로그 — /status 56, /api/models 56, 새 id 3개
+curl -s "https://$CF_DOMAIN/api/auto-probe/status" | jq '{expected_model_count}'
+curl -s "https://$CF_DOMAIN/api/models" | jq '[length, ([.[] | select(.id | test("gpt-6\\.3-astra"))] | length)]'
+# 기댓값: expected_model_count 56, [56, 3]
+
+# 3. 첫 새 AutoProber 회차(5분) 뒤 — 56행, OpenAI 30행, GPT-6.3 Astra 3채널 success
+curl -s "https://$CF_DOMAIN/api/auto-probe/latest" | jq '{n: length,
+  groups: (group_by(.model_id | split(":")[0] | if . == "anthropic" or . == "openai" then . else "bedrock" end)
+           | map({(.[0].model_id | split(":")[0] | if . == "anthropic" or . == "openai" then . else "bedrock" end): length}) | add),
+  openai: ([.[] | select(.model_id | startswith("openai:")) | .model_id | split(":")[1]] | group_by(.) | map({(.[0]): length}) | add)}'
+# 기댓값: n 56, groups {"anthropic": 7, "bedrock": 19, "openai": 30}, openai {"global": 11, "us": 8, "us-east-1": 11}
+curl -s "https://$CF_DOMAIN/api/auto-probe/latest" | jq '[.[] | select(.model_id | test("gpt-6\\.3-astra"))
+  | {model_id, model_name, status, error_message: (.error_message // "" | .[0:160])}]'
+# 기댓값: 3행, status "success"
+#   openai:global:global.openai.gpt-6.3-astra   "OpenAI GPT 6.3 Astra (Global)"
+#   openai:us:us.openai.gpt-6.3-astra           "OpenAI GPT 6.3 Astra (US)"
+#   openai:us-east-1:openai.gpt-6.3-astra       "OpenAI GPT 6.3 Astra (us-east-1)"
+#   0-2는 단기 토큰으로 한 확인이고 운영은 장기 키(OPENAI_API_KEY)로 호출한다. GPT 6.2 때는 운영 키의 첫 회차에 Mantle us-east-1 채널이
+#   401 "Your subscription to the model is being set up"과 timeout이었고 다음 회차부터 success였다(§5-16의 2번, ADR-039).
+#   이번에도 같은 과도 상태가 있을 수 있으니 401이나 timeout은 두 번째 회차까지 본다.
+#   오류가 429면 할당량 문제다 — troubleshooting.md "GPT 6.3 Astra 세 채널 429: 할당량 0"을 본다.
+
+# 4. GPT on AWS 벤치 — 배포 뒤 첫 15분 사이클
+aws logs tail /ecs/gptbench --since 20m --region $REGION | grep -E 'GPT bench (lanes|lane done|cycle)'
+curl -s "https://$CF_DOMAIN/api/gptbench/latest" | jq '{n: (.channels | length), first: [.channels[:3][].model_name]}'
+# 기댓값: "cycle start: 26 channels x 10 runs", "GPT bench lanes: cris=17 mantle-us-east-1=9", "lane done" 두 줄,
+#   "cycle done: rows=260 errors=0 skipped=none"(GPT_BENCH_RUNS 10).
+#   latest는 시작 후 14분이 지난 사이클만 돌려주므로 배포 직후 약 15분은 이전 사이클(23채널)이다. 그 뒤 n 26,
+#   first는 GPT 6.3 Astra 3채널(Global, US, us-east-1 순, fam_rank 0).
+#   GPT 6.3 Astra는 _BENCH_SPECS의 끝이라 갈래가 데드라인(780초)을 넘기면 이 채널부터 skipped에 나온다.
+#   cris 갈래가 15채널에서 17채널이 된다. 14채널일 때 갈래 소요는 중앙값 381초, 최대 539초였다. "lane done"의 cris elapsed를 본다.
+
+# 5. PricingSync 수동 1회 — §5-5의 2번과 같은 명령(SCHED, FAM, NETCFG, run-task)
+aws logs tail /ecs/pricingsync --since 15m --region $REGION | grep -E 'pricing_sync_runner:|long-context price below'
+# 기댓값: "pricing_sync_runner: 67 active channels"(56 + OpenAI 공식 가격 11), pending=0, errors=0.
+#   GPT-6.3 Astra 오퍼(offer-o2oyxix362ndg)는 긴 컨텍스트가 정상값이라 새 WARNING이 없다(GPT-6.1 Sol WARNING은 v2.32.0과 같이 정상).
+
+# 6. /api/pricing — families 20, models 56, references 23, GPT 6.3 Astra 셀, 변경 목록의 신규 채널 4건(한 번만)
+curl -s "https://$CF_DOMAIN/api/pricing" | jq '{families: (.families | length), models: (.models | length),
+  references: (.references | length), kinds: ([.references[].kind] | group_by(.) | map({(.[0]): length}) | add),
+  openai: [.families[] | select(.provider == "openai") | .family_key],
+  astra63: (.families[] | select(.family_key == "gpt-6.3-astra") | {list: (.tiers.openai_list | {input, output}),
+    global: (.tiers.global | {input, output, long}), us: (.tiers.us | {input, output}), in_region: [.tiers.in_region[] | {regions, input, output}]}),
+  added: ([.changes.items[]? | select(.kind == "channel" and .before == null)] | length)}'
+# 기댓값: families 20, models 56, references 23, kinds {"agreement_offer": 18, "anthropic_doc": 1, "openai_doc": 1, "price_list": 3},
+#   openai ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
+#           "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
+#   astra63 list {8, 40}, global {8, 40, long {16, 60, 0.8, 20}}, us {8.8, 44}, in_region [{["us-east-1"], 8.8, 44}]
+#     (GPT 6.2 Astra와 같은 단가),
+#   added — 배포 뒤 첫 동기화가 새 채널이 없던 스냅샷과 비교하므로 4건(3채널 + openai-list:gpt-6.3-astra)이
+#   한 번 나오고 그다음 동기화부터는 없다. 60초 캐시가 있으니 런 뒤 1분 지나 확인한다.
+
+# 7. ExplorerVerify — 다음 스케줄 런(18:00 UTC) 또는 §5-12의 2번 수동 1회 뒤
+curl -s "https://$CF_DOMAIN/api/explorer/latest" | jq '{models: (.models | length), examples: ([.models[].examples[]] | length)}'
+# 기댓값: models 56, examples 92(새 3채널은 Responses 예제 1건씩)
+
+# 8. ParityRun — 다음 12시간 런 뒤: GPT 6.3 Astra 3채널이 패리티 행으로 들어온다(런마다 3행 추가)
+```
+
+- **조건 전에 배포하면**(코드에서 읽은 것이고 운영에서 본 것은 아니다): AutoProber는 429를 일시 오류로 보고 2, 4, 8초 간격으로 세 번
+  다시 호출한 뒤 오류 행을 남긴다(`_should_retry_probe`). 벤치는 채널마다 11호출이 429로 끝난다. 대시보드의 확인 필요 수가 3 늘고
+  `/reliability`의 GPT 6.3 Astra 성공률이 0%가 된다.
+- **배포 뒤 처음 측정할 것**: 지연 시간, 벤치 요청 형태(둘째 호출의 `cached_tokens`), 패리티 reasoning 형태(`reasoning_tokens`).
+  `reasoning_tokens`가 0보다 크면 `backend/parity/catalog.py`의 `_REASONING_MARKERS`를 고친다(지금은 `gpt-6` 미포함 규칙 그대로다).
+- 화면 확인(Playwright, KO/EN, 390px): 대시보드 카드 56장(GPT 6.3 Astra 묶음이 Ergo 1.0 다음, GPT 6.2 Astra 앞), 추세 차트의 GPT 6.3 Astra
+  연두 3색(Global `#9dff00` 실선, US `#ddf1c6` 파선, us-east-1 `#4d7000` 일점쇄선), `/gpt-on-aws` 26채널과 GPT 6.x 세대 여덟 열
+  (1479px까지 3 + 3 + 2, 1480px부터 4 + 4 — 첫 줄 GPT 6.3 Astra, 6.2 Astra, 6.2 Sol, 6.1 Sol, 둘째 줄 6.1 Terra와 GPT 6 세대), 벤치 범례의
+  6.3 Astra 짧은 파선 둘 묶음, `/pricing` OpenAI 표 첫 행(패밀리 20개)과 변경 배너의 신규 채널 4건, `/models` 카드 56장,
+  `/parity`(다음 12시간 런부터), `/reliability`, `/cost`, `/efficiency`, `/analysis`의 새 3채널. Claude 화면(`/claude-features`, `/prompts`)은 그대로다.
+- AutoProber 한 사이클의 OpenAI 호출이 27회에서 30회가 된다. 벤치 추가 비용은 캐시 읽기 단가 기준 추정으로 하루 약 $79다
+  (GPT 6.2 Astra와 단가가 같다). 줄이려면 `gptbench._BENCH_SPECS`의 마지막 줄을 빼거나 `GPT_BENCH_RUNS`를 낮춘다.
+  시간당 CP 호출과 Claude API Features 셀 수는 그대로다.
+- README의 아키텍처 그림과 인포그래픽(`docs/images/architecture/`)은 2026-12-19에 v2.48.0 운영 기준(54채널, 패밀리 19개)으로
+  다시 만들었고 GPT 6.3 Astra는 없다. 운영 구성을 표현한
+  그림이므로 이 배포가 끝난 뒤에 `scripts/readme-art/build.sh`로 다시 만든다. 인포그래픽은 패밀리 행이 20개가 되어 행 높이를 다시 맞춘다.
+- **배포를 마치면 문서의 미배포 문구를 고친다.** 문서는 코드 기준 수치(v2.47.0은 56채널, v2.48.0은 57채널)와 운영
+  수치(2026-12-19부터 54채널)를 함께 적고 "GPT 6.3 Astra env를 아직 배포하지 않았다"는 문장을 여러 파일에 두었다. 이 env를 배포하면
+  아래 명령으로 찾아 운영 상태 문단
+  (README, `docs/architecture.md`, `CLAUDE.md`)과 운영 수치를 따로 적은 줄을 지우거나 고치고, 측정한 지연 시간과 배포 기록
+  (`docs/reviews/`)을 더한다. v2.48.0의 미배포 문장과 운영 수치(53채널)는 2026-12-19 배포(§5-21) 뒤에 고쳤고
+  GPT 6.3 Astra의 미배포 문장은 남겼다.
+  `grep -rnE "not deployed|is deployed|아직 배포하지 않|배포하기 전까지|배포 전인 운영|배포 전이라|미배포" --include=*.md . | grep -vE "node_modules|CHANGELOG|docs/(reviews|decisions)"`
+- 롤백 지점은 배포 직전에 운영 중인 이미지다. 2026-12-19 현재는 v2.48.0 이미지(`v64a9bee`)를 env가 없는 v2.46.1의 `cdk/`로 배포한
+  상태다. 태그와 digest는 배포 전에 `rollback.md` "배포 전 롤백 포인트 기록"대로 적어 둔다.
+  v2.47.0은 CDK env를 더한 릴리스라 env를 되돌릴 때는 v2.46.1 tag의 `cdk/`로 배포한다(`rollback.md` "v2.47.0에서 v2.46.1로 되돌릴 때").
+
+### 5-21. v2.48.0 배포 경로와 확인 (Claude Opus 5.5 서울 In-Region)
+
+**2026-12-19에 배포했다(UTC 00:01:45부터 00:05:27까지).** 사용자가 2026-12-18에 "커밋, 푸쉬, 배포. GPT 6.3 Astra는 대기 합니다."라고
+지시했다. 운영은 v2.48.0, 54채널이다(Bedrock 20, CP 7, OpenAI 27). 이미지 태그는 `v64a9bee`이고 브랜치 `feat/claude-opus-5-5-seoul`에서
+빌드했다(backend는 커밋 `64a9bee`, frontend는 `frontend/` 트리가 같은 한 커밋 앞 `2b1425b`). 배포할 때는 main 병합과 태그가 없었고 같은 날 PR #94로 main에 병합했다(태그는 만들지 않았다). 실행한 경로는 아래 표의 셋째 행이고 배포 기록은
+`docs/reviews/2026-12-19-v248-deployment.md`에 있다. 배포 직후 `/api/models`가 54개였고 그중 서울 키가 1개, GPT 6.3 Astra 키가 0개였다.
+
+아래 기댓값은 코드와 테스트에서 읽은 값이다. 배포 뒤에 운영에서 확인한 결과는 배포 기록에 있다. 배포하기 전인 2026-12-18에 서울에서 직접 호출해 확인한 것은 다음이다(ADR-044): `list-foundation-models`의 ON_DEMAND
+표시, `converse_stream`, `converse`, `invoke_model` 각 200, temperature 400, forced `tool_choice`(tool, any) 400과 auto 200, 패리티 프로브의 구조화 출력 4셀
+(`json_schema`, `strict_tool_use`, converse와 invoke_model) supported.
+
+**v2.48.0의 변경**: 서울 in-region 채널 `bedrock:ap-northeast-2:anthropic.claude-opus-5-5`(라벨
+`Bedrock Claude Opus 5.5 (ap-northeast-2)`) 한 개를 더한다. 리전이 키에 있어 새 env가 없고 IAM도 바뀌지 않는다(두 역할 모두
+`arn:aws:bedrock:*::foundation-model/*`). CDK 리소스와 DB 스키마 변경도 없다. 배포하는 것은 backend와 frontend 이미지이고, §2대로
+immutable tag(`v<epoch>`)로 push한 뒤 digest를 고정해 배포한다. backend 기동 seed가 이 채널의 단가 행 한 개를 추가한다.
+AWS 발표(2026-12-18)와 같은 날의 사용자 요청, 자세히는 ADR-044.
+
+**v2.47.0 위에 있는 릴리스다**: v2.48.0 코드에는 env를 배포하지 않은 v2.47.0이 들어 있다. 현재 `cdk/`에 v2.47.0의 env
+(`BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID`)가 있어서 v2.48.0 이미지를 현재 `cdk/`로 배포하면 GPT 6.3 Astra 3채널도 함께 등록된다. §5-20은 그
+3채널을 할당량이 생길 때까지 배포하지 않도록 했다. 그래서 배포 전에 적어 둔 경로가 둘이었고 2026-12-19에는 GPT 6.3 Astra를 대기하라는 지시에 맞춰 셋째 경로로 배포했다.
+**앞의 두 경로는 실행한 적이 없다.**
+
+| 경로 | 방법 | 배포 뒤 활성 채널 |
+|---|---|---|
+| 함께 배포 (실행한 적 없음) | §5-20의 0번 조건이 맞은 뒤 v2.48.0 이미지를 digest 고정 CDK(`BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`, §3 경고)로 배포한다. §5-20의 확인도 함께 한다 | 57 (Bedrock 20, CP 7, OpenAI 30) |
+| 서울 채널 먼저 (실행한 적 없음) | v2.48.0 이미지만 §2-1 경로로 배포한다(backend와 frontend 서비스, 스케줄 태스크 7개의 task def를 복사해 다시 등록). task def에 GPT 6.3 Astra env가 없어 그 3채널은 오류 없이 등록되지 않는다. 나중에 §5-20대로 CDK를 배포하면 57채널이 된다 | 54 (Bedrock 20, CP 7, OpenAI 27) |
+| v2.46.1 `cdk/`로 CDK 배포 (2026-12-19 실행) | v2.48.0 이미지를 digest 고정 CDK(`BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`)로 배포하되 `cdk/`는 v2.46.1의 것(커밋 `0592668`)을 쓴다. 그 `cdk/`에 GPT 6.3 Astra env가 없어 그 3채널은 등록되지 않는다. `cdk diff`의 변경은 task def 9개(backend, frontend, 스케줄 태스크 7개)의 이미지 교체뿐이었다. 나중에 §5-20대로 현재 `cdk/`를 배포하면 57채널이 된다 | 54 (Bedrock 20, CP 7, OpenAI 27) |
+
+§5-20의 0번 조건이 맞기 전에 현재 `cdk/`로 CDK를 배포하면 GPT 6.3 Astra 3채널이 회차마다 오류 행만 남긴다. 함께 배포하면 §5-20의 기댓값은 이 채널만큼
+달라진다: 2번 57, 3번 n 57과 `"bedrock": 20`, 5번 `68 active channels`, 6번 models 57과 신규 채널 5건(families 20, references 23은 그대로),
+7번 models 57과 examples 95, 화면 확인의 카드 57장. 서울 채널 먼저 경로의 수치(54, 64, 92)는 v2.46.1 수치에 이 채널을 더해 계산한 값이다.
+2026-12-19에 실행한 셋째 경로도 GPT 6.3 Astra env 없이 이미지만 바꾸므로, 아래에서 "(서울 채널 먼저)"로 적은 기댓값이 그대로 적용된다.
+
+**GPT 6.3 Astra를 대기하는 동안의 CDK 배포**: 현재 `cdk/`로 `BedrockMonitor-AppServices`나 `BedrockMonitor-Scheduler`를 배포하면 배포하는
+이유와 상관없이 GPT 6.3 Astra env도 함께 배포된다. 대기하는 동안 CDK 배포가 필요하면 v2.46.1의 `cdk/`(커밋 `0592668`)를 쓰거나 §5-20의
+0번 조건을 먼저 확인한다.
+
+```bash
+REGION=ap-northeast-2
+CF_DOMAIN=$(aws cloudformation describe-stacks --region $REGION --stack-name BedrockMonitor-Edge \
+  --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDomain'].OutputValue" --output text)
+KEY=bedrock:ap-northeast-2:anthropic.claude-opus-5-5
+
+# 0. 배포 전 확인. 2026-12-19 배포 직전에 두 명령을 실행했다(0-1은 ON_DEMAND와 INFERENCE_PROFILE, 0-2는 200이고 첫 토큰까지 493 ms.
+#    0-2는 첫 토큰 시각을 측정하는 줄을 더한 형태로 실행했다).
+# 0-1. 서울에서 FM이 온디맨드인지
+aws bedrock list-foundation-models --region $REGION --by-provider anthropic \
+  --query "modelSummaries[?modelId=='anthropic.claude-opus-5-5'].inferenceTypesSupported[]" --output text
+# 기댓값: ON_DEMAND가 있다. 2026-12-18에는 ON_DEMAND와 INFERENCE_PROFILE이었다. 2026-09-30에는 ON_DEMAND가 아니었다(ADR-031).
+
+# 0-2. converse_stream 단건 호출이 200인지 (boto3가 설치된 Python, 호스트 IAM 자격. temperature는 보내지 않는다)
+python3 - <<'PY'
+import boto3
+from botocore.exceptions import ClientError
+
+rt = boto3.client("bedrock-runtime", region_name="ap-northeast-2")
+try:
+    r = rt.converse_stream(modelId="anthropic.claude-opus-5-5", inferenceConfig={"maxTokens": 64},
+                           messages=[{"role": "user", "content": [{"text": "Reply with the single word: pong"}]}])
+    text = "".join(e["contentBlockDelta"]["delta"].get("text", "") for e in r["stream"] if "contentBlockDelta" in e)
+    print(200, repr(text[:40]))
+except ClientError as exc:
+    print(exc.response["ResponseMetadata"]["HTTPStatusCode"], exc.response["Error"]["Message"][:160])
+PY
+# 기댓값: 200. 2026-12-18에는 200이었고 첫 토큰까지 467 ms였다(한 번 호출한 값). 200이 아니면 배포하지 않는다.
+# 함께 배포하는 경로면 §5-20의 0번도 여기서 확인한다.
+
+# --- 여기부터는 이미지를 배포한 다음에 본다 ---
+
+# 1. 카탈로그 — 새 키가 있는지
+curl -s "https://$CF_DOMAIN/api/models" | jq --arg k "$KEY" '[length, ([.[] | select(.id == $k)] | length)]'
+# 기댓값: [57, 1](함께 배포) 또는 [54, 1](서울 채널 먼저). 2026-12-19 배포 직후에는 [54, 1]이었다.
+
+# 2. 다음 AutoProber 회차(5분) 뒤 — 새 채널의 행
+curl -s "https://$CF_DOMAIN/api/auto-probe/latest" | jq --arg k "$KEY" '{n: length, seoul: [.[] | select(.model_id == $k)
+  | {model_name, status, error_message: (.error_message // "" | .[0:160])}]}'
+# 기댓값: n 57 또는 54, seoul 1행 {"model_name": "Bedrock Claude Opus 5.5 (ap-northeast-2)", "status": "success", "error_message": ""}
+
+# 3. 단가 — 기동 seed 행 한 개를 다음 PricingSync(12시간 주기, 또는 §5-5의 2번 수동 1회)가 확인한다
+aws logs tail /ecs/pricingsync --since 15m --region $REGION | grep -E 'pricing_sync_runner:'
+curl -s "https://$CF_DOMAIN/api/pricing" | jq '{pending_review, opus55: (.families[] | select(.family_key == "claude-opus-5-5")
+  | {global: (.tiers.global | {input, output}), us: (.tiers.us | {input, output}),
+     in_region: [.tiers.in_region[] | {regions, input, output, cache_write_1h}]})}'
+# 기댓값: "pricing_sync_runner: 68 active channels"(함께 배포, 57 + OpenAI 공식 가격 11) 또는 64(서울 채널 먼저, 54 + 10), pending=0, errors=0.
+#   pending_review 0, opus55 global {4, 20}, us {4.4, 22}, in_region [{["ap-northeast-2"], 4.4, 22, 8.8}]
+#   오퍼(offer-7sp77cpl4rveu)는 2026-12-18부터 리전 접두가 없는 10개 항목이고, 이 채널은 그 Standard 값(US 채널과 같은 값)을 읽는다.
+#   첫 동기화 뒤 변경 목록에 이 채널이 신규 채널로 한 번 나온다(§5-20의 6번과 같은 이유). 60초 캐시가 있으니 런 뒤 1분 지나 확인한다.
+
+# 4. ParityRun — 다음 12시간 런 뒤: 이 채널이 패리티 행으로 들어온다(converse와 invoke_model, 40셀 중 23셀 프로빙).
+#   forced tool_choice는 기존 "opus-5-5" 마커로 auto로 대체된다. 구조화 출력 셀(json_schema, strict_tool_use)은 2026-12-18에
+#   parity.runner._execute로 converse와 invoke_model에서 한 번씩 호출했고 네 셀 모두 supported였다. 서울 Opus 5와 Sonnet 5는
+#   2026-10-20에 unsupported였으므로(backend/parity/CLAUDE.md) 서울 세 행 중 이 행만 supported인 것이 기댓값이다.
+#   2026-12-19에 개발 호스트에서 프로브 23셀을 parity.runner._execute로 한 번씩 실행했다(운영 DB에는 쓰지 않았다). converse는 지원 8,
+#   미지원 1(count_tokens), invoke_model은 지원 9, 미지원 5(count_tokens, web_search, computer_use, url_sources, code_execution), broken 0이다.
+#   운영 ParityRun의 이 행은 배포 뒤 첫 정기 런에서 처음 본다(2026-12-19 배포 때는 아직 실행되지 않았다).
+
+# 5. ExplorerVerify — 다음 스케줄 런(18:00 UTC) 또는 §5-12의 2번 수동 1회 뒤
+curl -s "https://$CF_DOMAIN/api/explorer/latest" | jq --arg k "$KEY" '{models: (.models | length),
+  examples: ([.models[].examples[]] | length), seoul: [.models[$k].examples[]? | {api: .api_id, r: .result.status}]}'
+# 기댓값: models 57, examples 95(함께 배포) 또는 models 54, examples 92(서울 채널 먼저),
+#   seoul 3건(converse, invoke_model, messages). 2026-12-19 배포 뒤 수동 run 45에서 models 54, examples 92, 서울 3건 모두 passed였다.
+```
+
+- 화면 확인(Playwright, KO/EN, 390px): 대시보드의 Claude Opus 5.5 묶음에 넷째 카드(US 카드 다음), 추세 차트의 장미색 `#ff3385` 일점쇄선,
+  `/models`의 서울 카드 배지 "In-Region"과 엔드포인트 `bedrock-runtime.ap-northeast-2.amazonaws.com`, `/pricing` Claude 표 Claude Opus 5.5 행의
+  In Region 칸(ap-northeast-2, $4.40과 $22), `/reliability`와 `/cost`의 `Bedrock ap-northeast-2` 채널, 수동 프로브 모델 선택의
+  "Bedrock Anthropic (ap-northeast-2)" 묶음 3개 모델. `/gpt-on-aws`와 `/claude-features`는 v2.47.0과 같다.
+  GPT 6.3 Astra env 없이 배포한 운영(2026-12-19)에서는 `/gpt-on-aws`에 빈 "GPT 6.3 Astra" 컬럼과 "26개 채널" 설명이 표시된다. 빈 컬럼은
+  운영 화면에서 확인했고 장애가 아니다(`troubleshooting.md` "GPT on AWS 벤치 카드 누락"의 증상).
+- AutoProber 한 사이클의 Bedrock 호출이 한 번 늘어난다. CP 호출 수, 벤치 채널 수, Claude API Features 셀 수는 그대로다.
+- v2.48.0의 미배포 문장과 운영 수치는 2026-12-19 배포 뒤에 고쳤다(§5-20의 "문서의 미배포 문구를 고친다" 항목). GPT 6.3 Astra env의
+  미배포 문장은 남겼다.
+- 롤백은 배포 직전 이미지 digest를 다시 배포하는 것이다. 2026-12-19 배포의 롤백 포인트는 v2.46.1 이미지 `v0592668`
+  (backend `sha256:cd60003c…7a1c5`, frontend `sha256:fc87ffce…3e31a`)이고 v2.46.1 tag의 `cdk/`로 배포한다
+  (`rollback.md` "v2.48.0을 되돌릴 때").
+
 ## 6. 후속 배포 (코드만 변경 시)
 
-⚠️ **신규 env가 추가된 릴리스(예: v2.20.0 `OPENAI_GLOBAL_BASE_URL`, v2.25.0 `OPENAI_US_BASE_URL` + `BEDROCK_OPENAI_GPT_6_ASTRA_MODEL_ID`, v2.27.0 `BEDROCK_OPENAI_GPT_6_{SOL,LUNA}_MODEL_ID`, v2.32.0 `BEDROCK_OPENAI_GPT_61_SOL_MODEL_ID`, v2.38.0 `BEDROCK_OPENAI_GPT_61_TERRA_MODEL_ID`, v2.44.0 `BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID`와 `BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID`, v2.45.0에 되살린 `BEDROCK_OPENAI_GPT_56_{SOL,TERRA,LUNA}_MODEL_ID`, v2.46.1의 secret `ERGO_AWS_ACCESS_KEY_ID`와 `ERGO_AWS_SECRET_ACCESS_KEY` — SSM 파라미터를 먼저 만든다, §4-0.7)에는 이미지-only
+⚠️ **신규 env가 추가된 릴리스(예: v2.20.0 `OPENAI_GLOBAL_BASE_URL`, v2.25.0 `OPENAI_US_BASE_URL` + `BEDROCK_OPENAI_GPT_6_ASTRA_MODEL_ID`, v2.27.0 `BEDROCK_OPENAI_GPT_6_{SOL,LUNA}_MODEL_ID`, v2.32.0 `BEDROCK_OPENAI_GPT_61_SOL_MODEL_ID`, v2.38.0 `BEDROCK_OPENAI_GPT_61_TERRA_MODEL_ID`, v2.44.0 `BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID`와 `BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID`, v2.45.0에 되살린 `BEDROCK_OPENAI_GPT_56_{SOL,TERRA,LUNA}_MODEL_ID`, v2.46.1의 secret `ERGO_AWS_ACCESS_KEY_ID`와 `ERGO_AWS_SECRET_ACCESS_KEY` — SSM 파라미터를 먼저 만든다, §4-0.7, v2.47.0 `BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID` — 할당량 조건이 맞은 뒤에만 배포한다, §5-20. v2.48.0은 새 env가 없지만 v2.47.0 위에 있어 현재 `cdk/`로 CDK를 배포하면 이 env도 함께 설정된다. 2026-12-19에는 v2.46.1의 `cdk/`로 배포해 설정하지 않았다, §5-21)에는 이미지-only
 경로(§2-1 기존 task-def 복사 재등록)를 쓰지 말 것** — 기존 task definition의 env가
 그대로 복사돼 신규 env가 누락되고, prober는 base_url env가 없으면 해당 채널을 **조용히
 skip**한다 (에러 없음, 해당 채널만 카탈로그에서 사라짐). 반드시 CDK 배포
