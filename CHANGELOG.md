@@ -7,6 +7,20 @@
 - 카테고리: `Added` / `Changed` / `Fixed` / `Removed` / `Security` / `Infra` / `Docs`
 - 매 commit 시 PR 또는 작업 종료 시 한 항목 추가.
 
+## v2.48.1 — 2026-12-19
+
+### Changed
+- **TTFT and TPS trend lines no longer break at a successful response that has no body text** (user decision 2026-12-19: "측정 규칙은 그대로 두고 표시만 바꾸는 것", ADR-036 Consequences). A model that spends its whole output limit on reasoning ends with `max_tokens` and no text, so its row is `success` with `ttft_ms` and `tps` empty while `total_latency_ms` is present. The response-time line stayed whole and the other two broke every 30 minutes, each time the reasoning and code generation workloads came round. `pivotTrend` now leaves such a sample out of the line, so the values around it are joined. The sample still counts as collected, so no cadence gap is added around it. A failed call and a missing collection cycle break the line as before. The prober, the stored rows and the API are unchanged.
+- **본문 없이 끝난 성공 응답에서 TTFT, TPS 추이 선이 끊기지 않는다**(2026-12-19 사용자 결정 "측정 규칙은 그대로 두고 표시만 바꾸는 것", ADR-036 Consequences). 출력 한도를 추론에 모두 쓴 모델은 본문 없이 `max_tokens`로 끝나므로 그 행은 `success`인데 `ttft_ms`와 `tps`가 비어 있고 `total_latency_ms`는 있다. 그래서 응답속도 선은 이어지고 나머지 두 선은 추론과 코드 생성 워크로드가 돌아오는 30분마다 끊겼다. 이제 `pivotTrend`가 그런 표본을 선의 데이터에서 빼서 앞뒤 값을 잇는다. 그 표본도 수집된 표본으로 세므로 앞뒤에 수집 공백을 만들지 않는다. 호출 실패와 수집되지 않은 사이클은 전과 같이 선을 끊는다. 프로버, 저장되는 행, API는 그대로다.
+- **The two captions say what a gap means now** (`noMetricHint` under each chart, `trendHint` above the three, KO and EN): a gap is a failed call or a missing collection cycle, and a response that ends without body text is joined to the values around it.
+- **안내 문구 두 개가 빈 구간의 뜻을 새 동작대로 설명한다**(그래프마다 아래에 있는 `noMetricHint`, 세 그래프 위의 `trendHint`, 한국어와 영어). 빈 구간은 호출 실패 또는 수집되지 않은 구간이고, 본문 없이 끝난 응답은 앞뒤 값을 이어서 표시한다.
+- Checked on 2026-12-19 with 24 hours of the production trend API (15,344 rows): 2,412 of the 15,336 `success` rows had no `ttft_ms` (reasoning 1,877, code generation 528, others 7; 47 of 54 channels) and none lacked `total_latency_ms`. With the previous function the 54 TTFT lines were in 1,987 pieces and the TPS lines in 1,897. With this one both are in 61, the same as the response-time chart (8 failed calls on four channels), and the number of plotted values is the same (12,924 and 13,014). vitest 430 and the typecheck pass, and Playwright Chromium passes 161 on the production build. The new browser test fails with the previous function.
+- 2026-12-19에 운영 추이 API의 24시간 데이터(15,344행)로 확인했다. `success` 15,336행 중 `ttft_ms`가 빈 행은 2,412행이고(추론 1,877행, 코드 생성 528행, 나머지 7행, 54채널 중 47채널) `total_latency_ms`가 빈 행은 없다. 이전 함수에서는 54채널의 TTFT 선이 1,987개, TPS 선이 1,897개로 나뉘었다. 새 함수에서는 둘 다 61개로 응답속도 그래프와 같고(네 채널의 호출 실패 8행) 그리는 값의 수는 같다(12,924개, 13,014개). vitest 430개와 타입 검사가 통과하고 운영 빌드에서 Playwright Chromium 161개가 통과한다. 새 브라우저 테스트는 이전 함수에서 실패한다.
+
+### Docs
+- ADR-036 Consequences (the decision of 2026-12-19 and the current numbers; Claude Platform channels have such rows too, unlike the note of 2026-11-10), `frontend/src/lib/CLAUDE.md`, `frontend/src/components/CLAUDE.md`.
+- ADR-036 Consequences(2026-12-19 결정과 현재 수치. 2026-11-10 기록과 달리 Claude Platform 채널에도 같은 행이 있다), `frontend/src/lib/CLAUDE.md`, `frontend/src/components/CLAUDE.md`.
+
 ## v2.48.0 — 2026-12-18
 
 ### Added
