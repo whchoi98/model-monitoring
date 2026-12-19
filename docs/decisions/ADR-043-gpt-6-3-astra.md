@@ -128,5 +128,5 @@ Global과 US CRIS가 "Too many tokens, please wait before trying again.", Mantle
   - 벤치 `cris` 갈래가 15 → 17채널이다. 14채널일 때 갈래 소요는 중앙값 381초, 최대 539초였고 데드라인은 780초다. 배포 뒤 갈래 소요를 본다.
   - OpenAI `pricing.md`의 "30m write" 열 이름 드리프트(ADR-033 후속)는 그대로다. `tests/fixtures/pricing/openai_pricing_20261211.md`도
     `cache_write`, `long_cache_write`를 None으로 읽는 현재 동작을 고정한다. 저장된 seed 값(문서의 30m write)은 남는다.
-  - README의 아키텍처 그림과 인포그래픽(`docs/images/architecture/`, 생성기 `scripts/readme-art`)은 v2.46 수치(53채널, 패밀리 19개)
-    그대로다. 운영 구성을 표현한 그림이라 운영 배포 뒤에 다시 만든다. 인포그래픽은 패밀리 행이 20개가 되어 행 높이를 다시 맞춰야 한다.
+  - README의 아키텍처 그림과 인포그래픽(`docs/images/architecture/`, 생성기 `scripts/readme-art`)에는 GPT 6.3 Astra가 없다
+    (2026-12-19에 v2.48.0 운영 기준 54채널, 패밀리 19개로 다시 만들었다). 운영 구성을 표현한 그림이라 env를 배포한 뒤에 다시 만든다. 인포그래픽은 패밀리 행이 20개가 되어 행 높이를 다시 맞춰야 한다.

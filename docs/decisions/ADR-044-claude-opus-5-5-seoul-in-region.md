@@ -101,11 +101,11 @@ temperature와 forced tool_choice 결과는 Global, US 채널과 같다(v2.27.0,
 
 **2026-12-19에 배포했다(UTC 00:01:45부터 00:05:27까지).** 사용자가 2026-12-18에 "커밋, 푸쉬, 배포. GPT 6.3 Astra는 대기 합니다."라고
 지시했다. 운영은 v2.48.0, 54채널이다(Bedrock 20 = Global 8 + US 9 + 서울 in-region 3, Claude Platform on AWS 7, OpenAI 27). 이미지 태그는
-`v64a9bee`이고 브랜치 `feat/claude-opus-5-5-seoul`에서 빌드했다(backend는 커밋 `64a9bee`, frontend는 `frontend/` 트리가 같은 한 커밋 앞 `2b1425b`). main 병합과 태그는 하지 않았다.
+`v64a9bee`이고 브랜치 `feat/claude-opus-5-5-seoul`에서 빌드했다(backend는 커밋 `64a9bee`, frontend는 `frontend/` 트리가 같은 한 커밋 앞 `2b1425b`). 배포할 때는 main 병합과 태그가 없었고 같은 날 PR #94로 main에 병합했다(태그는 만들지 않았다).
 
 v2.48.0 자체에는 CDK 변경과 DB 변경이 없다. 다만 v2.48.0은 v2.47.0 위에 있어서
 현재 `cdk/`로 배포하면 v2.47.0의 CDK 변경(GPT 6.3 Astra 모델 id env)이 함께 배포되어 GPT 6.3 Astra 세 채널도 등록된다. 그래서 digest 고정
-CDK(`BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`)를 v2.46.1의 `cdk/`(main `0592668`)로 배포했다. `cdk diff`의 변경은
+CDK(`BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`)를 v2.46.1의 `cdk/`(커밋 `0592668`)로 배포했다. `cdk diff`의 변경은
 task definition 9개의 이미지 교체뿐이었고 GPT 6.3 Astra 세 채널은 등록되지 않았다. 배포 직후 `/api/models`가 54개였고 그중 서울 키가 1개,
 GPT 6.3 Astra 키가 0개였다. 이 경로는 배포 전에 적어 둔 두 경로(두 릴리스를 함께 배포, 서울 채널을
 먼저 배포)와 다른 셋째 경로이고 앞의 두 경로는 실행한 적이 없다(`docs/runbooks/deploy.md` §5-21). 배포 기록은
@@ -118,10 +118,10 @@ GPT 벤치 23채널이다. 2026-12-19 배포 뒤에 운영에서 확인한 값�
 
 - 배포는 2026-12-19에 했다. 배포 후 확인(`docs/runbooks/deploy.md` §5-21)의 결과는 배포 기록에 적는다. 문서의 v2.48.0 미배포 문구는
   배포 뒤에 고쳤고 GPT 6.3 Astra env의 미배포 문구는 남겼다.
-- main 병합과 v2.48.0 태그는 하지 않았다.
-- README 그림(`docs/images/architecture/`)은 2026-12-19 배포 뒤에도 다시 만들지 않았다(v2.46 수치, 53채널). 다시 만들 때
-  `scripts/readme-art/glance.py`의 `CLAUDE` 행렬 Opus 5.5 행에 서울 in-region 칸을 더한다. 지금의 운영에 맞추면 채널 합계 54, 컬럼 합계(7, 18, 16, 13),
-  `T`의 수치(사이클당 54행, 예제 92건, 단가 채널 64개)이고 v2.47.0까지 함께 반영하면 채널 합계 57,
-  컬럼 합계(7, 19, 17, 14), `T`의 수치(사이클당 57행, 예제 95건, 단가 채널 68개)다.
+- 2026-12-19에 PR #94로 main에 병합했다(v2.47.0 커밋도 이 PR에 들어 있다). 태그 `v2.47.0`과 `v2.48.0`은 만들지 않았다.
+- README 그림(`docs/images/architecture/`)은 2026-12-19에 운영 기준으로 다시 만들었다(사용자 요청). `scripts/readme-art/glance.py`의
+  `CLAUDE` 행렬 Opus 5.5 행에 서울 in-region 칸을 더했고 채널 합계 54, 컬럼 합계(7, 18, 16, 13), `T`의 수치(사이클당 54행, 예제 92건,
+  단가 채널 64개)다. README 스크린샷 18장도 같은 날 운영 v2.48.0 화면에서 다시 캡처했다. GPT 6.3 Astra env를 배포하면 채널 합계 57,
+  컬럼 합계(7, 19, 17, 14), `T`의 수치(사이클당 57행, 예제 95건, 단가 채널 68개)로 다시 만든다.
 - 서울 in-region 채널의 CountTokens는 미지원이다. 2026-12-19에 패리티 프로브 `count_tokens`를 Converse와 InvokeModel에서 한 번씩 실행했고
   둘 다 `ValidationException`("The provided model doesn't support counting tokens")이었다(v2.32.0의 Opus 5, Sonnet 5도 미지원이었다).

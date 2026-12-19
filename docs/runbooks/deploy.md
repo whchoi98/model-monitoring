@@ -1733,8 +1733,8 @@ curl -s "https://$CF_DOMAIN/api/explorer/latest" | jq '{models: (.models | lengt
 - AutoProber 한 사이클의 OpenAI 호출이 27회에서 30회가 된다. 벤치 추가 비용은 캐시 읽기 단가 기준 추정으로 하루 약 $79다
   (GPT 6.2 Astra와 단가가 같다). 줄이려면 `gptbench._BENCH_SPECS`의 마지막 줄을 빼거나 `GPT_BENCH_RUNS`를 낮춘다.
   시간당 CP 호출과 Claude API Features 셀 수는 그대로다.
-- README의 아키텍처 그림과 인포그래픽(`docs/images/architecture/`)은 v2.46 수치(53채널, 패밀리 19개) 그대로다. v2.48.0을 배포한
-  2026-12-19에도 다시 만들지 않아 그림은 운영(54채널)보다 서울 채널 하나가 적다. 운영 구성을 표현한
+- README의 아키텍처 그림과 인포그래픽(`docs/images/architecture/`)은 2026-12-19에 v2.48.0 운영 기준(54채널, 패밀리 19개)으로
+  다시 만들었고 GPT 6.3 Astra는 없다. 운영 구성을 표현한
   그림이므로 이 배포가 끝난 뒤에 `scripts/readme-art/build.sh`로 다시 만든다. 인포그래픽은 패밀리 행이 20개가 되어 행 높이를 다시 맞춘다.
 - **배포를 마치면 문서의 미배포 문구를 고친다.** 문서는 코드 기준 수치(v2.47.0은 56채널, v2.48.0은 57채널)와 운영
   수치(2026-12-19부터 54채널)를 함께 적고 "GPT 6.3 Astra env를 아직 배포하지 않았다"는 문장을 여러 파일에 두었다. 이 env를 배포하면
@@ -1751,7 +1751,7 @@ curl -s "https://$CF_DOMAIN/api/explorer/latest" | jq '{models: (.models | lengt
 
 **2026-12-19에 배포했다(UTC 00:01:45부터 00:05:27까지).** 사용자가 2026-12-18에 "커밋, 푸쉬, 배포. GPT 6.3 Astra는 대기 합니다."라고
 지시했다. 운영은 v2.48.0, 54채널이다(Bedrock 20, CP 7, OpenAI 27). 이미지 태그는 `v64a9bee`이고 브랜치 `feat/claude-opus-5-5-seoul`에서
-빌드했다(backend는 커밋 `64a9bee`, frontend는 `frontend/` 트리가 같은 한 커밋 앞 `2b1425b`). main 병합과 태그는 하지 않았다. 실행한 경로는 아래 표의 셋째 행이고 배포 기록은
+빌드했다(backend는 커밋 `64a9bee`, frontend는 `frontend/` 트리가 같은 한 커밋 앞 `2b1425b`). 배포할 때는 main 병합과 태그가 없었고 같은 날 PR #94로 main에 병합했다(태그는 만들지 않았다). 실행한 경로는 아래 표의 셋째 행이고 배포 기록은
 `docs/reviews/2026-12-19-v248-deployment.md`에 있다. 배포 직후 `/api/models`가 54개였고 그중 서울 키가 1개, GPT 6.3 Astra 키가 0개였다.
 
 아래 기댓값은 코드와 테스트에서 읽은 값이다. 배포 뒤에 운영에서 확인한 결과는 배포 기록에 있다. 배포하기 전인 2026-12-18에 서울에서 직접 호출해 확인한 것은 다음이다(ADR-044): `list-foundation-models`의 ON_DEMAND
@@ -1773,7 +1773,7 @@ AWS 발표(2026-12-18)와 같은 날의 사용자 요청, 자세히는 ADR-044.
 |---|---|---|
 | 함께 배포 (실행한 적 없음) | §5-20의 0번 조건이 맞은 뒤 v2.48.0 이미지를 digest 고정 CDK(`BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`, §3 경고)로 배포한다. §5-20의 확인도 함께 한다 | 57 (Bedrock 20, CP 7, OpenAI 30) |
 | 서울 채널 먼저 (실행한 적 없음) | v2.48.0 이미지만 §2-1 경로로 배포한다(backend와 frontend 서비스, 스케줄 태스크 7개의 task def를 복사해 다시 등록). task def에 GPT 6.3 Astra env가 없어 그 3채널은 오류 없이 등록되지 않는다. 나중에 §5-20대로 CDK를 배포하면 57채널이 된다 | 54 (Bedrock 20, CP 7, OpenAI 27) |
-| v2.46.1 `cdk/`로 CDK 배포 (2026-12-19 실행) | v2.48.0 이미지를 digest 고정 CDK(`BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`)로 배포하되 `cdk/`는 v2.46.1의 것(main `0592668`)을 쓴다. 그 `cdk/`에 GPT 6.3 Astra env가 없어 그 3채널은 등록되지 않는다. `cdk diff`의 변경은 task def 9개(backend, frontend, 스케줄 태스크 7개)의 이미지 교체뿐이었다. 나중에 §5-20대로 현재 `cdk/`를 배포하면 57채널이 된다 | 54 (Bedrock 20, CP 7, OpenAI 27) |
+| v2.46.1 `cdk/`로 CDK 배포 (2026-12-19 실행) | v2.48.0 이미지를 digest 고정 CDK(`BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`)로 배포하되 `cdk/`는 v2.46.1의 것(커밋 `0592668`)을 쓴다. 그 `cdk/`에 GPT 6.3 Astra env가 없어 그 3채널은 등록되지 않는다. `cdk diff`의 변경은 task def 9개(backend, frontend, 스케줄 태스크 7개)의 이미지 교체뿐이었다. 나중에 §5-20대로 현재 `cdk/`를 배포하면 57채널이 된다 | 54 (Bedrock 20, CP 7, OpenAI 27) |
 
 §5-20의 0번 조건이 맞기 전에 현재 `cdk/`로 CDK를 배포하면 GPT 6.3 Astra 3채널이 회차마다 오류 행만 남긴다. 함께 배포하면 §5-20의 기댓값은 이 채널만큼
 달라진다: 2번 57, 3번 n 57과 `"bedrock": 20`, 5번 `68 active channels`, 6번 models 57과 신규 채널 5건(families 20, references 23은 그대로),
@@ -1781,7 +1781,7 @@ AWS 발표(2026-12-18)와 같은 날의 사용자 요청, 자세히는 ADR-044.
 2026-12-19에 실행한 셋째 경로도 GPT 6.3 Astra env 없이 이미지만 바꾸므로, 아래에서 "(서울 채널 먼저)"로 적은 기댓값이 그대로 적용된다.
 
 **GPT 6.3 Astra를 대기하는 동안의 CDK 배포**: 현재 `cdk/`로 `BedrockMonitor-AppServices`나 `BedrockMonitor-Scheduler`를 배포하면 배포하는
-이유와 상관없이 GPT 6.3 Astra env도 함께 배포된다. 대기하는 동안 CDK 배포가 필요하면 v2.46.1의 `cdk/`(main `0592668`)를 쓰거나 §5-20의
+이유와 상관없이 GPT 6.3 Astra env도 함께 배포된다. 대기하는 동안 CDK 배포가 필요하면 v2.46.1의 `cdk/`(커밋 `0592668`)를 쓰거나 §5-20의
 0번 조건을 먼저 확인한다.
 
 ```bash
