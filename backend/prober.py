@@ -114,12 +114,18 @@ AVAILABLE_MODELS: dict[str, str] = {
     # Opus 5.5 (v2.27.0, 2026-09-22 출시): Seoul은 Global CRIS만 제공(Geo 없음), us.는 us-east-1.
     # 서울 in-region 온디맨드는 2026-12-18에 생겼다(v2.48.0, 아래 In-Region 블록).
     # temperature 400(추론 전용) · forced tool_choice(type tool/any) 400 — 패리티는 auto로 대체 (parity/catalog.py).
+    # Opus 5.6, Sonnet 5.6 (v2.49.0, 2026-12-21 AWS 발표와 같은 날 측정, ADR-045): global.(Seoul 호출)과 us.(us-east-1) 모두
+    # converse_stream 200, 서울과 us-east-1의 평문 id는 INFERENCE_PROFILE 전용이라 in-region 채널은 없다.
+    # temperature 400("The provided request is not valid", _REASONING_MODEL_PATTERNS의 "opus-5", "sonnet-5"가 포함)과
+    # forced tool_choice(tool/any) 400은 5.5와 같다. 패리티는 auto로 대체한다 (parity/catalog.py의 "opus-5-6", "sonnet-5-6").
+    "global.anthropic.claude-opus-5-6": "Bedrock Claude Opus 5.6 (Global)",
     "global.anthropic.claude-opus-5-5": "Bedrock Claude Opus 5.5 (Global)",
     "global.anthropic.claude-opus-5": "Bedrock Claude Opus 5 (Global)",
     # Opus 4.8은 사용자 결정(2026-11-10)으로 모니터링에서 뺐다(v2.43.0, ADR-038) — Global, US, CP 3채널.
     # 저장 행은 남기고 visibility.py가 "Claude Opus 4.8" 패턴으로 숨긴다.
     # Sonnet 5.5 (v2.32.0, 2026-09-30 실측): Global CRIS(Seoul 호출) 200, us. 프로파일 없음("model identifier is invalid").
     # temperature 400("temperature is deprecated for this model") — _REASONING_MODEL_PATTERNS의 "sonnet-5"가 substring으로 포함.
+    "global.anthropic.claude-sonnet-5-6": "Bedrock Claude Sonnet 5.6 (Global)",  # v2.49.0 — 위 Opus 5.6 주석
     "global.anthropic.claude-sonnet-5-5": "Bedrock Claude Sonnet 5.5 (Global)",
     "global.anthropic.claude-sonnet-5": "Bedrock Claude Sonnet 5 (Global)",
     # Haiku 5.5 (v2.33.0, 2026-10-07 출시·실측): Global(Seoul 호출)과 us.(us-east-1) 모두 200, 서울 평문 id는 INFERENCE_PROFILE 전용.
@@ -129,8 +135,10 @@ AVAILABLE_MODELS: dict[str, str] = {
     # Fable 5.x (Covered Model): provider_data_share data-retention 필요 — us. 는 us-east-1, global. 는 ap-northeast-2 리전 opt-in (2026-06-10). plain anthropic.* FM ID는 on-demand 미지원이라 inference profile(us./global.) 사용 — 예외: Seoul Opus 5, Sonnet 5는 2026-09-30부터, Seoul Opus 5.5는 2026-12-18부터 ON_DEMAND(아래 In-Region 블록).
     "us.anthropic.claude-fable-5-2": "Bedrock Claude Fable 5.2 (US)",
     "us.anthropic.claude-fable-5-1": "Bedrock Claude Fable 5.1 (US)",
+    "us.anthropic.claude-opus-5-6": "Bedrock Claude Opus 5.6 (US)",  # v2.49.0
     "us.anthropic.claude-opus-5-5": "Bedrock Claude Opus 5.5 (US)",
     "us.anthropic.claude-opus-5": "Bedrock Claude Opus 5 (US)",
+    "us.anthropic.claude-sonnet-5-6": "Bedrock Claude Sonnet 5.6 (US)",  # v2.49.0
     # Sonnet 5.5 US (v2.33.0): 2026-09-30에는 us. 프로파일이 없었고 2026-10-07 us-east-1/us-east-2/us-west-2에 생겼다(us-east-1 converse 200).
     "us.anthropic.claude-sonnet-5-5": "Bedrock Claude Sonnet 5.5 (US)",
     "us.anthropic.claude-sonnet-5": "Bedrock Claude Sonnet 5 (US)",
@@ -163,18 +171,23 @@ AVAILABLE_MODELS: dict[str, str] = {
 # vendor-hosted endpoint: aws-external-anthropic.<region>.api.aws
 # Key prefix "anthropic:<actual-anthropic-model-id>" 형태로 저장.
 # 시작 시 _discover_anthropic_models()가 /v1/models 응답에서 substring 매칭해 자동 등록.
-# ⚠️ substring이 다른 타깃의 접두(fable-5 ⊂ fable-5-1, opus-5 ⊂ opus-5-5, sonnet-5 ⊂ sonnet-5-5)가 될 수 있음 —
+# ⚠️ substring이 다른 타깃의 접두(fable-5 ⊂ fable-5-1, opus-5 ⊂ opus-5-5와 opus-5-6, sonnet-5 ⊂ sonnet-5-5와 sonnet-5-6)가 될 수 있음 —
 #    _match_anthropic_model()이 더 긴 타깃을 포함하는 id와, 아직 타깃이 없는 점 버전 id
-#    (예: sonnet-5에 대한 claude-sonnet-5-6)를 짧은 타깃 후보에서 제외해 오등록을 막는다 (v2.22.0, v2.27.0).
+#    (예: sonnet-5에 대한 claude-sonnet-5-7)를 짧은 타깃 후보에서 제외해 오등록을 막는다 (v2.22.0, v2.27.0).
 #    sonnet-5-5는 v2.32.0부터 자기 타깃이 있다 — CP /v1/models가 2026-09-30 claude-sonnet-5-5를 맨 앞에 반환(가드가 Sonnet 5 오등록을 막음).
 #    fable-5-2도 2026-11-09 /v1/models 첫 항목이었고, 타깃이 생기기 전에도 가드가 Fable 5 오등록을 막았다(운영 라벨 확인, v2.41.0).
+#    opus-5-6, sonnet-5-6은 v2.49.0부터 자기 타깃이 있다 — 2026-12-21 CP /v1/models가 claude-sonnet-5-6, claude-opus-5-6을 맨 앞에
+#    돌려줬고, 타깃이 생기기 전의 운영(v2.48.0)에서도 가드가 Opus 5.5, Opus 5, Sonnet 5.5, Sonnet 5 라벨의 오등록을 막았다.
+#    목록 순서는 긴(점 버전) 타깃이 먼저다: opus-5-6, opus-5-5, opus-5 / sonnet-5-6, sonnet-5-5, sonnet-5.
 _ANTHROPIC_TARGETS: list[tuple[str, str]] = [
     ("fable-5-2", "Anthropic Claude Fable 5.2 (US)"),  # v2.41.0 — CP /v1/models 첫 항목(2026-11-09)
     ("fable-5-1", "Anthropic Claude Fable 5.1 (US)"),  # v2.22.0 — CP 서빙 시 자동 발견
     # ("fable-5", …)는 v2.42.0에 뺐다 — claude-fable-5는 어느 타깃에도 걸리지 않아 등록되지 않는다(점 버전 가드와 무관).
+    ("opus-5-6", "Anthropic Claude Opus 5.6 (US)"),  # v2.49.0 — CP /v1/models 둘째 항목(2026-12-21)
     ("opus-5-5", "Anthropic Claude Opus 5.5 (US)"),  # v2.27.0 — CP가 2026-09-22부터 서빙
     ("opus-5", "Anthropic Claude Opus 5 (US)"),  # v2.19.0 — 조직 복구 시 자동 발견
     # ("opus-4-8", …)는 v2.43.0에 뺐다 — claude-opus-4-8은 어느 타깃에도 걸리지 않아 등록되지 않는다.
+    ("sonnet-5-6", "Anthropic Claude Sonnet 5.6 (US)"),  # v2.49.0 — CP /v1/models 첫 항목(2026-12-21)
     ("sonnet-5-5", "Anthropic Claude Sonnet 5.5 (US)"),  # v2.32.0 — CP /v1/models 첫 항목(2026-09-30)
     ("sonnet-5", "Anthropic Claude Sonnet 5 (US)"),
     ("haiku-5-5", "Anthropic Claude Haiku 5.5 (US)"),  # v2.33.0 — CP /v1/models 첫 항목(2026-10-07)
@@ -327,6 +340,8 @@ def _anthropic_actual_id(model_id: str) -> str:
 # (Opus 5.5 temperature 400은 2026-09-23 converse_stream 실측).
 # "sonnet-5"는 sonnet-5-5(Sonnet 5.5)도, in-region 키 bedrock:ap-northeast-2:anthropic.claude-{opus,sonnet}-5도 포함한다(모두 2026-09-30 temperature 400 실측) — 판정은 키 전체 문자열로 한다.
 # in-region 키 bedrock:ap-northeast-2:anthropic.claude-opus-5-5(v2.48.0)도 "opus-5"를 포함한다(2026-12-18 temperature 400 측정).
+# "opus-5"와 "sonnet-5"는 opus-5-6(Opus 5.6), sonnet-5-6(Sonnet 5.6)도 포함한다(v2.49.0). 2026-12-21 측정: Bedrock Converse는
+# Global, US 모두 400 "The provided request is not valid"(앞 세대의 "temperature is deprecated" 문구와 다르다), CP는 400 "`temperature` is deprecated for this model."
 # "haiku-5"는 haiku-5-5(Haiku 5.5, 2026-10-07 temperature 400 실측) — haiku-4-5는 해당하지 않는다(v2.33.0).
 # "amazon.ergo"는 Amazon Ergo 1.0(global./us.amazon.ergo-1.0, 2026-12-02 temperature 400 실측, v2.46.0) — amazon.nova는 해당하지 않는다.
 _REASONING_MODEL_PATTERNS = ("opus-4-7", "opus-4-8", "opus-5", "fable-5", "sonnet-5", "haiku-5", "amazon.ergo")

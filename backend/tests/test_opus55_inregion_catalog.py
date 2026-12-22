@@ -86,7 +86,7 @@ def test_seoul_opus55_opens_the_in_region_block():
     # still INFERENCE_PROFILE only in Seoul on 2026-12-18
     for fm in ("anthropic.claude-sonnet-5-5", "anthropic.claude-haiku-5-5", "anthropic.claude-fable-5-2"):
         assert f"bedrock:ap-northeast-2:{fm}" not in models_, fm
-    assert len(models_) == 20  # static Bedrock channels: Global 8 + US 9 + Seoul in-region 3 (19 until v2.47.0)
+    assert len(models_) == 24  # static Bedrock channels: Global 10 + US 11 + Seoul in-region 3 (20 in v2.48.0, 19 until v2.47.0)
 
 
 def test_key_resolves_to_seoul_and_the_bare_fm_id():

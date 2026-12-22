@@ -274,6 +274,12 @@ def probe_extended_thinking(t, model_id, model_key):
         if "thinking" in low and ("not supported" in low or "adaptive" in low or "validation" in low):
             return "not_applicable", {"request": _req(model_id, thinking=thinking),
                                       "reason": "adaptive-only model rejects budget_tokens as documented", "error": str(exc)[:500]}
+        # Converse는 Opus 5.6, Sonnet 5.6의 거부 사유를 지운다(2026-12-21). 문서대로의 adaptive-only 거부인지 다른 검증
+        # 오류인지 문구로 가릴 수 없어 unsupported(드리프트)로 적지 않는다. 같은 모델의 InvokeModel 열은 사유를 돌려준다.
+        if engine.is_generic_model_rejection(low):
+            return "inconclusive", {"request": _req(model_id, thinking=thinking),
+                                    "reason": "rejected, but the error does not name the parameter (generic validation error)",
+                                    "error": str(exc)[:500]}
         raise
     return engine.has_block(n.content, "thinking"), {"request": _req(model_id, kw), "content_types": [b.get("type") for b in n.content],
                                                      "usage": n.usage}
@@ -377,7 +383,14 @@ def probe_effort(t, model_id, model_key):
         return "inconclusive", ev
     except TransportError as exc:
         ev["negative_control"] = f"rejected: {str(exc)[:200]}"
-        return engine.effort_rejection_names_param(str(exc), _BAD_EFFORT), ev
+        if engine.effort_rejection_names_param(str(exc), _BAD_EFFORT):
+            return True, ev
+        # Converse는 Opus 5.6, Sonnet 5.6의 거부 사유를 지운다(2026-12-21). effort=low는 받았고 잘못된 값은 거부했지만
+        # 그 400이 effort 때문인지 문구로 확인할 수 없다. 증거 실패(broken)로 적지 않고 판정 불가로 적는다.
+        if engine.is_generic_model_rejection(str(exc)):
+            return "inconclusive", {**ev, "reason": "bad value rejected, but the error does not name the parameter "
+                                                    "(generic validation error)"}
+        return False, ev
 
 
 def probe_fallback_credit(t, model_id, model_key):
@@ -496,8 +509,10 @@ def _server_tool_evidence(n: NormalizedResponse, tool_name: str, result_type: st
 # (테스트 test_advisor_pairing_covers_every_catalog_model이 지킨다). Opus 5.5는 자기 자신과 페어링(CP 실측 supported, 2026-09-23).
 # Sonnet 5.5 → Opus 5.5 (sonnet-5 → opus-5 관례, V4 — CP 실측 supported, advisor_redacted_result, 2026-09-30).
 # Haiku 5.5 → Opus 5.5 (2026-10-07 CP 실측 — Opus 5.5, Sonnet 5.5, Haiku 5.5 모두 advisor_redacted_result, 같은 세대 최상위를 쓴다).
-_ADVISOR_FOR = {"fable-5-2": "claude-fable-5-2", "fable-5-1": "claude-fable-5-1", "opus-5-5": "claude-opus-5-5",
-                "opus-5": "claude-opus-5", "sonnet-5-5": "claude-opus-5-5", "sonnet-5": "claude-opus-5",
+# Opus 5.6은 자기 자신, Sonnet 5.6 → Opus 5.6 (v2.49.0, 같은 세대 최상위를 쓰는 관례 그대로).
+_ADVISOR_FOR = {"fable-5-2": "claude-fable-5-2", "fable-5-1": "claude-fable-5-1",
+                "opus-5-6": "claude-opus-5-6", "opus-5-5": "claude-opus-5-5", "opus-5": "claude-opus-5",
+                "sonnet-5-6": "claude-opus-5-6", "sonnet-5-5": "claude-opus-5-5", "sonnet-5": "claude-opus-5",
                 "haiku-5-5": "claude-opus-5-5"}
 
 

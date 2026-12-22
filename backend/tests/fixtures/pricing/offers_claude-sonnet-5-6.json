@@ -1,0 +1,98 @@
+{
+  "modelId": "anthropic.claude-sonnet-5-6",
+  "offers": [
+    {
+      "offerId": "offer-fzx3gfvft66rs",
+      "termDetails": {
+        "usageBasedPricingTerm": {
+          "rateCard": [
+            {
+              "dimension": "input_tokens_global_batch",
+              "price": "1",
+              "description": "Input Tokens - Batch, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "output_tokens_global_batch",
+              "price": "5",
+              "description": "Output Tokens - Batch, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "input_tokens_global_standard",
+              "price": "2",
+              "description": "Input Tokens - Standard, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "output_tokens_global_standard",
+              "price": "10",
+              "description": "Output Tokens - Standard, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_read_tokens_global_standard",
+              "price": "0.1",
+              "description": "Cache Read Tokens - Standard, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_write_tokens_global_standard",
+              "price": "2.5",
+              "description": "Cache Write Tokens - Standard, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_write_tokens_1h_global_standard",
+              "price": "4",
+              "description": "Cache Write Tokens (1h TTL) - Standard, Global",
+              "unit": "Units"
+            },
+            {
+              "dimension": "input_tokens_batch",
+              "price": "1.1",
+              "description": "Input Tokens - Batch",
+              "unit": "Units"
+            },
+            {
+              "dimension": "output_tokens_batch",
+              "price": "5.5",
+              "description": "Output Tokens - Batch",
+              "unit": "Units"
+            },
+            {
+              "dimension": "input_tokens_standard",
+              "price": "2.2",
+              "description": "Input Tokens - Standard",
+              "unit": "Units"
+            },
+            {
+              "dimension": "output_tokens_standard",
+              "price": "11",
+              "description": "Output Tokens - Standard",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_read_tokens_standard",
+              "price": "0.11",
+              "description": "Cache Read Tokens - Standard",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_write_tokens_standard",
+              "price": "2.75",
+              "description": "Cache Write Tokens - Standard",
+              "unit": "Units"
+            },
+            {
+              "dimension": "cache_write_tokens_1h_standard",
+              "price": "4.4",
+              "description": "Cache Write Tokens (1h TTL) - Standard",
+              "unit": "Units"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

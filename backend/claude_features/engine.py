@@ -184,6 +184,21 @@ def effort_rejection_names_param(error_message: str | None, bad_value: str) -> b
     return bad_value.lower() in msg and "xhigh" in msg
 
 
+#: Bedrock Converse가 모델 쪽 검증 오류의 사유를 지우고 돌려주는 문구. Claude Opus 5.6, Sonnet 5.6에서 2026-12-21에 측정했다
+#: (temperature, forced tool_choice, 잘못된 effort 값, thinking.type.enabled 모두 같은 문구. InvokeModel, bedrock-runtime
+#: Messages API, CP는 같은 요청에 파라미터 이름을 돌려준다).
+GENERIC_MODEL_REJECTION = "the provided request is not valid"
+
+
+def is_generic_model_rejection(error_message: str | None) -> bool:
+    """400이 사유 없는 일반 문구인가. 어느 파라미터가 거부됐는지 문구로는 알 수 없다.
+
+    거부 문구로 판정하는 프로브(effort 부정 제어, extended_thinking의 adaptive-only 거부)는 이 문구를 받으면
+    broken이나 unsupported가 아니라 inconclusive로 적는다. 요청은 거부됐지만 그 사유가 기대한 사유인지 확인할 수 없기 때문이다.
+    """
+    return GENERIC_MODEL_REJECTION in (error_message or "").lower()
+
+
 def find_block(blocks: list[dict] | None, type_: str) -> dict | None:
     for b in blocks or []:
         if isinstance(b, dict) and b.get("type") == type_:

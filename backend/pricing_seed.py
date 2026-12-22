@@ -43,6 +43,11 @@ v2.48.0: AWS 발표(2026-12-18, Claude Opus 5.5 서울 in-region)와 사용자 �
 1채널을 더했다(ADR-044). 같은 날 오퍼(offer-7sp77cpl4rveu)는 리전 접두가 없는 10개 항목이고, in-region은 그 Standard 값을 읽는다 —
 4.4 / 22, 캐시 읽기 0.22, 5분 캐시 쓰기 5.5, 1시간 캐시 쓰기 8.8(US 채널과 같은 값). 활성 57채널, offer FM 18개, Price List 출처 3개,
 openai-list 11개, 합계 68채널.
+v2.49.0: AWS 발표(2026-12-21, Claude Sonnet 5.6과 Claude Opus 5.6)와 사용자 요청으로 6채널(두 모델의 Global, US, CP)을 더했다(ADR-045).
+같은 날 오퍼(Opus 5.6 offer-c24yh67zxp4hm, Sonnet 5.6 offer-fzx3gfvft66rs, 리전 접두가 없는 14개 항목, 그중 `_batch` 4개는 읽지
+않는다)와 Anthropic 문서의 값이다. Opus 5.6은 Global과 CP 4 / 20, US 4.4 / 22, 캐시 읽기 0.2 / 0.22(Opus 5.5와 같은 값),
+Sonnet 5.6은 Global과 CP 2 / 10, US 2.2 / 11, 캐시 읽기 0.1 / 0.11. 활성 63채널, offer FM 20개, Price List 출처 3개,
+openai-list 11개, 합계 74채널.
 """
 
 import logging
@@ -76,6 +81,8 @@ SEED_SOURCE_DATES: dict[str, date] = {
     # Claude Opus 5.5 (v2.48.0) — 서울 in-region 값은 2026-12-18 오퍼에서 처음 확인했다(2026-09-26 오퍼의 APN2 항목은 Global뿐이었다).
     # 같은 날 Global 4 / 20, US 4.4 / 22도 seed와 같았다.
     offer_source_id("offer-7sp77cpl4rveu"): date(2026, 12, 18),
+    offer_source_id("offer-c24yh67zxp4hm"): date(2026, 12, 21),  # Claude Opus 5.6 (v2.49.0)
+    offer_source_id("offer-fzx3gfvft66rs"): date(2026, 12, 21),  # Claude Sonnet 5.6 (v2.49.0)
     # GPT 5.6 Sol, Terra, Luna (v2.45.0 복귀) — 2026-11-25에 오퍼를 다시 확인했다(값은 v2.42.x seed와 같다)
     offer_source_id("offer-gnqokrqqvdbgw"): date(2026, 11, 25),
     offer_source_id("offer-3dvyrx3okd4lq"): date(2026, 11, 25),
@@ -97,9 +104,12 @@ _EXTRA_COLUMN: dict[str, str] = {f: f"{f}_per_mtok" for f in EXTRA_FIELDS}
 _CLAUDE: dict[str, tuple[str, float, float, float, float, tuple[str, ...]]] = {
     "anthropic.claude-fable-5-2": ("offer-agsprgw6z3dg6", 8.0, 40.0, 8.8, 44.0, ("global", "us")),  # v2.41.0
     "anthropic.claude-fable-5-1": ("offer-icq4574v6gz3i", 10.0, 50.0, 11.0, 55.0, ("global", "us")),
+    # Opus 5.6, Sonnet 5.6 (v2.49.0, 2026-12-21 오퍼): 서울과 us-east-1 모두 INFERENCE_PROFILE 전용이라 in-region 채널이 없다
+    "anthropic.claude-opus-5-6": ("offer-c24yh67zxp4hm", 4.0, 20.0, 4.4, 22.0, ("global", "us")),
     # Opus 5.5 서울 in-region은 v2.48.0(2026-12-18 오퍼의 리전 접두 없는 Standard 4.4 / 22 — US와 같은 값)
     "anthropic.claude-opus-5-5": ("offer-7sp77cpl4rveu", 4.0, 20.0, 4.4, 22.0, ("global", "us", "ap-northeast-2")),
     "anthropic.claude-opus-5": ("offer-f3u6lgbrem3zs", 5.0, 25.0, 5.5, 27.5, ("global", "us", "ap-northeast-2")),
+    "anthropic.claude-sonnet-5-6": ("offer-fzx3gfvft66rs", 2.0, 10.0, 2.2, 11.0, ("global", "us")),  # v2.49.0
     # Sonnet 5.5: v2.32.0은 Global만(us. 프로파일 없음, 2026-09-30), v2.33.0에 US(USE1_*_standard 2.2 / 11, 2026-10-07)
     "anthropic.claude-sonnet-5-5": ("offer-5fu2rhus3byrs", 2.0, 10.0, 2.2, 11.0, ("global", "us")),
     "anthropic.claude-sonnet-5": ("offer-2ykemehpsyf7g", 2.0, 10.0, 2.2, 11.0, ("global", "us", "ap-northeast-2")),
@@ -136,7 +146,7 @@ def _openai_seed(fm: str, region: str, spec: tuple) -> tuple[str, tuple[float, f
     return mid, (r_in, r_out, src)
 
 
-# model_id → (input, output, source_id) — CP를 뺀 활성 50채널(v2.48.0, v2.47.0은 49, v2.46.0은 46, v2.45.0은 44, v2.44.0은 38, v2.43.0은 32)
+# model_id → (input, output, source_id) — CP를 뺀 활성 54채널(v2.49.0, v2.48.0은 50, v2.47.0은 49, v2.46.0은 46, v2.45.0은 44, v2.44.0은 38, v2.43.0은 32)
 SEED: dict[str, tuple[float, float, str]] = {
     **{_claude_channel_id(fm, ch): ((g_in, g_out) if ch == "global" else (r_in, r_out)) + (offer_source_id(o),)
        for fm, (o, g_in, g_out, r_in, r_out, channels) in _CLAUDE.items() for ch in channels},
@@ -152,8 +162,10 @@ CP_SEED: dict[str, tuple[float, float, str]] = {
     fk: (i, o, ANTHROPIC_SOURCE_ID)
     for fk, i, o in (
         ("claude-fable-5-2", 8.0, 40.0), ("claude-fable-5-1", 10.0, 50.0),
+        ("claude-opus-5-6", 4.0, 20.0),  # v2.49.0, 2026-12-21 문서
         ("claude-opus-5-5", 4.0, 20.0),
         ("claude-opus-5", 5.0, 25.0),
+        ("claude-sonnet-5-6", 2.0, 10.0),  # v2.49.0, 2026-12-21 문서
         ("claude-sonnet-5-5", 2.0, 10.0), ("claude-sonnet-5", 2.0, 10.0),
         ("claude-haiku-5-5", 0.1, 0.5),
     )
@@ -184,8 +196,10 @@ _GPT_FIELDS = ("cache_read", "cache_write", "long_input", "long_output", "long_c
 _CLAUDE_CACHE: dict[str, tuple[tuple[float, float, float], tuple[float, float, float]]] = {
     "anthropic.claude-fable-5-2": ((0.2, 10.0, 16.0), (0.22, 11.0, 17.6)),  # v2.41.0
     "anthropic.claude-fable-5-1": ((0.25, 12.5, 20.0), (0.275, 13.75, 22.0)),
+    "anthropic.claude-opus-5-6": ((0.2, 5.0, 8.0), (0.22, 5.5, 8.8)),  # v2.49.0
     "anthropic.claude-opus-5-5": ((0.2, 5.0, 8.0), (0.22, 5.5, 8.8)),
     "anthropic.claude-opus-5": ((0.5, 6.25, 10.0), (0.55, 6.875, 11.0)),
+    "anthropic.claude-sonnet-5-6": ((0.1, 2.5, 4.0), (0.11, 2.75, 4.4)),  # v2.49.0
     # Sonnet 5.5 캐시 읽기는 2026-10-07 인하(0.2 → 0.1, US 0.22 → 0.11 — offer-5fu2rhus3byrs, v2.33.0)
     "anthropic.claude-sonnet-5-5": ((0.1, 2.5, 4.0), (0.11, 2.75, 4.4)),
     "anthropic.claude-sonnet-5": ((0.2, 2.5, 4.0), (0.22, 2.75, 4.4)),
@@ -200,7 +214,9 @@ _CLAUDE_LONG: dict[str, tuple[tuple[float, float, float, float], tuple[float, fl
 # Claude Platform on AWS — Anthropic 문서 "Cache hits and refreshes", "5m cache writes", "1h cache writes" 열
 _CP_CACHE: dict[str, tuple[float, float, float]] = {
     "claude-fable-5-2": (0.2, 10.0, 16.0),
-    "claude-fable-5-1": (0.25, 12.5, 20.0), "claude-opus-5-5": (0.2, 5.0, 8.0),
+    "claude-fable-5-1": (0.25, 12.5, 20.0),
+    "claude-opus-5-6": (0.2, 5.0, 8.0), "claude-sonnet-5-6": (0.1, 2.5, 4.0),  # v2.49.0, 2026-12-21 문서
+    "claude-opus-5-5": (0.2, 5.0, 8.0),
     "claude-opus-5": (0.5, 6.25, 10.0),
     "claude-sonnet-5-5": (0.2, 2.5, 4.0), "claude-sonnet-5": (0.2, 2.5, 4.0),
     "claude-haiku-5-5": (0.01, 0.125, 0.2),

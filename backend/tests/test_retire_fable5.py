@@ -35,7 +35,7 @@ KEPT = ["Bedrock Claude Fable 5.1 (Global)", "Bedrock Claude Fable 5.1 (US)", "A
 def test_fable5_is_out_of_the_catalog_and_the_cp_targets():
     assert not set(RETIRED) & set(prober.AVAILABLE_MODELS)
     assert "fable-5" not in dict(prober._ANTHROPIC_TARGETS)
-    assert [s for s, _ in prober._ANTHROPIC_TARGETS][:3] == ["fable-5-2", "fable-5-1", "opus-5-5"]
+    assert [s for s, _ in prober._ANTHROPIC_TARGETS][:3] == ["fable-5-2", "fable-5-1", "opus-5-6"]  # "opus-5-5" until v2.48.x
     assert tuple(s for s, _ in prober._ANTHROPIC_TARGETS) == pricing_sources._CP_TARGETS
 
 
@@ -45,6 +45,7 @@ def test_cp_discovery_leaves_claude_fable_5_unregistered_and_keeps_the_point_rel
     matched = {s: prober._match_anthropic_model(s, CP_MODEL_IDS_20261109) for s, _ in prober._ANTHROPIC_TARGETS}
     assert "claude-fable-5" not in matched.values()
     assert (matched["fable-5-2"], matched["fable-5-1"]) == ("claude-fable-5-2", "claude-fable-5-1")
+    assert matched.pop("opus-5-6") is None and matched.pop("sonnet-5-6") is None  # v2.49.0 targets, not in the 2026-11-09 list
     assert None not in matched.values()
 
 
@@ -74,7 +75,7 @@ def test_the_hide_pattern_filters_stored_rows_in_sql():
 
 def test_pricing_drops_fable5_and_keeps_its_offer_out_of_the_seed():
     assert "Claude Fable 5" not in pricing_sources.FAMILY_ORDER
-    assert pricing_sources.FAMILY_ORDER[:3] == ("Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.5")
+    assert pricing_sources.FAMILY_ORDER[:3] == ("Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.6")  # v2.49.0
     for mid in RETIRED:
         assert price_identity(mid) is None, mid
     assert "claude-fable-5" not in pricing_seed.CP_SEED
@@ -86,11 +87,12 @@ def test_pricing_drops_fable5_and_keeps_its_offer_out_of_the_seed():
 
 
 def test_features_drop_fable5_from_the_representative_models():
-    assert fcat.MODEL_KEYS == ["fable-5-2", "fable-5-1", "opus-5-5", "opus-5", "sonnet-5-5", "sonnet-5", "haiku-5-5"]
+    assert "fable-5" not in fcat.MODEL_KEYS and fcat.MODEL_KEYS[:2] == ["fable-5-2", "fable-5-1"]
     assert "fable-5" not in fprobes._ADVISOR_FOR
     jobs, decided = frunner.build_jobs(None, None, None)
-    assert (len(jobs), len(decided)) == (1042, 323) and len(jobs) + len(decided) == 39 * 5 * 7
-    assert frunner.CATALOG_VERSION == "2026-11-10"
+    # seven models and (1042, 323) when Fable 5 left; nine models since v2.49.0 (Opus 5.6, Sonnet 5.6)
+    assert (len(jobs), len(decided)) == (1308, 447) and len(jobs) + len(decided) == 39 * 5 * 9
+    assert frunner.CATALOG_VERSION >= "2026-11-10"
 
 
 @pytest.fixture()

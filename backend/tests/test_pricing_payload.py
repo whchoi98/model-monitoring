@@ -243,12 +243,12 @@ def test_production_notes_cite_the_official_pricing_references():
 
 
 def _production_payload(notes):
-    """build_pricing_payload on the real seeds of the 57 active channels plus the 11 OpenAI official prices (v2.48.0)."""
+    """build_pricing_payload on the real seeds of the 63 active channels plus the 11 OpenAI official prices (v2.49.0)."""
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     models.Base.metadata.create_all(engine)
     active = active_channels(ACTIVE_MODELS, [])
-    assert len(active) == 68
-    assert pricing_seed.ensure_seed(engine, active) == 68
+    assert len(active) == 74
+    assert pricing_seed.ensure_seed(engine, active) == 74
     try:
         with sessionmaker(bind=engine)() as session, pytest.MonkeyPatch.context() as mp:
             mp.setattr(pricing_sources, "PRICE_NOTES", notes)
@@ -274,19 +274,20 @@ def test_production_references_list_only_cited_sources():
     # - the Claude Opus 4.7, Opus 4.6, Sonnet 4.6, Haiku 4.5 and GPT 5.4 offers (v2.39.0), + the Claude Fable 5.2 offer (v2.41.0),
     # - the Claude Fable 5 offer (v2.42.0), - the Claude Opus 4.8, GPT 5.6 Sol, Terra, Luna and GPT 5.5 offers (v2.43.0),
     # + the GPT 6.2 Astra and GPT 6.2 Sol offers (v2.44.0), + the GPT 5.6 Sol, Terra and Luna offers again (v2.45.0),
-    # + the two Amazon Ergo 1.0 Price List sources, one per channel (v2.46.0), + the GPT 6.3 Astra offer (v2.47.0)
-    assert len(kinds) == 23
+    # + the two Amazon Ergo 1.0 Price List sources, one per channel (v2.46.0), + the GPT 6.3 Astra offer (v2.47.0),
+    # + the Claude Opus 5.6 and Claude Sonnet 5.6 offers (v2.49.0)
+    assert len(kinds) == 25
     assert {k: kinds.count(k) for k in set(kinds)} == {
-        "agreement_offer": 18, "price_list": 3, "anthropic_doc": 1, "openai_doc": 1}
+        "agreement_offer": 20, "price_list": 3, "anthropic_doc": 1, "openai_doc": 1}
     titles = [r["title_en"] for r in payload["references"] if r["kind"] == "price_list"]
     assert [t.rsplit("(", 1)[1] for t in titles] == ["Nova 2.0 Lite)", "Ergo 1.0)", "Ergo 1.0)"]  # table order
 
 
 def test_production_manual_note_is_numbered_right_after_the_cited_sources():
-    note = {**ds.MANUAL_NOTE, "family_key": "gpt-6-luna", "prior_price": {}}  # GPT 5.5 until v2.42.x (21 until v2.45.0, 23 until v2.47.0)
+    note = {**ds.MANUAL_NOTE, "family_key": "gpt-6-luna", "prior_price": {}}  # GPT 5.5 until v2.42.x (21 until v2.45.0, 23 until v2.47.0, 24 until v2.49.0)
     payload = _production_payload([*pricing_sources.PRICE_NOTES, note])
     _assert_every_reference_is_cited(payload)
-    assert [(r["n"], r["id"], r["kind"]) for r in payload["references"][-1:]] == [(24, "note:gpt-6-luna", "manual_note")]
+    assert [(r["n"], r["id"], r["kind"]) for r in payload["references"][-1:]] == [(26, "note:gpt-6-luna", "manual_note")]
 
 
 def test_production_payload_shows_the_v2_32_channels():
@@ -375,7 +376,7 @@ def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_c
     old = {m: i for m, i in active.items()
            if m not in V2_32_NEW_CHANNELS | V2_33_NEW_CHANNELS | V2_48_NEW_CHANNELS
            and i.family_key not in ("gpt-6.1-sol", "gpt-6.1-terra", "claude-fable-5-2", "gpt-6.2-astra", "gpt-6.2-sol",
-                                    "ergo-1.0", "gpt-6.3-astra")}
+                                    "ergo-1.0", "gpt-6.3-astra", "claude-opus-5-6", "claude-sonnet-5-6")}
     # v2.39.0 catalog: the retired Mantle us-east-2/us-west-2 channels (v2.38.0) and the five families left out in
     # v2.39.0 are not active at all, and neither are Claude Fable 5 (v2.42.0), Claude Opus 4.8 and GPT 5.5 (v2.43.0) —
     # they have no seed any more. GPT 5.6 Sol, Terra and Luna are back since v2.45.0 (six channels and three OpenAI
@@ -392,8 +393,9 @@ def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_c
         # the upgrade: backend lifespan seeds the new rows (8 + 4 v2.33.0 + 4 v2.38.0 GPT 6.1 Terra + 3 v2.41.0 Fable 5.2
         # + 8 v2.44.0 GPT 6.2 Astra and GPT 6.2 Sol: three channels and one OpenAI official price each
         # + 2 v2.46.0 Amazon Ergo 1.0 + 4 v2.47.0 GPT 6.3 Astra: three channels and its OpenAI official price
-        # + 1 v2.48.0 Claude Opus 5.5 Seoul in-region)
-        assert pricing_seed.ensure_seed(engine, active) == 34
+        # + 1 v2.48.0 Claude Opus 5.5 Seoul in-region
+        # + 6 v2.49.0 Claude Opus 5.6 and Claude Sonnet 5.6: Global, US and Claude Platform on AWS each)
+        assert pricing_seed.ensure_seed(engine, active) == 40
         with Session() as s:
             payload = build_pricing_payload(s, active, now=datetime(2026, 9, 30, 13, 0, tzinfo=timezone.utc))
     finally:
@@ -401,7 +403,7 @@ def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_c
 
     _assert_every_reference_is_cited(payload)
     as_of = {r["id"]: r["as_of"] for r in payload["references"]}
-    assert len(as_of) == 23
+    assert len(as_of) == 25
     assert as_of.pop("offer:offer-5fu2rhus3byrs") == "2026-09-30"  # Claude Sonnet 5.5
     assert as_of.pop("offer:offer-u3aih6zr7uw5u") == "2026-10-07"  # Claude Haiku 5.5 (v2.33.0)
     assert as_of.pop("offer:offer-wbhj4kycntgkk") == "2026-09-30"  # GPT 6.1 Sol
@@ -413,6 +415,8 @@ def test_upgrade_seed_before_the_first_sync_dates_the_new_offers_by_their_seed_c
     assert as_of.pop("pricelist:APN2-amazon.ergo-1.0-mantle-input-tokens-global-standard") == "2026-12-02"
     assert as_of.pop("pricelist:USE1-amazon.ergo-1.0-mantle-input-tokens-standard") == "2026-12-02"
     assert as_of.pop("offer:offer-o2oyxix362ndg") == "2026-12-11"  # GPT 6.3 Astra (v2.47.0)
+    assert as_of.pop("offer:offer-c24yh67zxp4hm") == "2026-12-21"  # Claude Opus 5.6 (v2.49.0)
+    assert as_of.pop("offer:offer-fzx3gfvft66rs") == "2026-12-21"  # Claude Sonnet 5.6 (v2.49.0)
     # incl. the offers and docs the other new rows cite, and the three GPT 5.6 offers: the sync observed them, so its date
     # wins over their SEED_SOURCE_DATES entry (2026-11-25)
     assert set(as_of.values()) == {"2026-09-29"}

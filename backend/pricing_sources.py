@@ -28,9 +28,10 @@ PROVIDER_ORDER: tuple[str, ...] = ("anthropic", "openai", "amazon")  # /pricing 
 # v2.45.0: GPT 5.6 Sol, Terra, Luna를 예전 자리(GPT 6 Luna 뒤)에 되살렸다(2026-11-25, ADR-040).
 # v2.46.0: Ergo 1.0을 Nova 2.0 Lite 바로 뒤에 더했다(2026-12-02, ADR-041) — 두 패밀리가 Amazon 묶음이다.
 # v2.47.0: GPT 6.3 Astra를 GPT 6.2 Astra 앞에 더했다(2026-12-11, ADR-043).
+# v2.49.0: Claude Opus 5.6을 Claude Opus 5.5 앞에, Claude Sonnet 5.6을 Claude Sonnet 5.5 앞에 더했다(2026-12-21, ADR-045).
 FAMILY_ORDER: tuple[str, ...] = (
-    "Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.5", "Claude Opus 5",
-    "Claude Sonnet 5.5", "Claude Sonnet 5", "Claude Haiku 5.5", "Nova 2.0 Lite", "Ergo 1.0", "GPT 6.3 Astra",
+    "Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.6", "Claude Opus 5.5", "Claude Opus 5",
+    "Claude Sonnet 5.6", "Claude Sonnet 5.5", "Claude Sonnet 5", "Claude Haiku 5.5", "Nova 2.0 Lite", "Ergo 1.0", "GPT 6.3 Astra",
     "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra", "GPT 6 Sol", "GPT 6 Luna",
     "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna",
 )
@@ -50,15 +51,17 @@ class PriceIdentity:
 _BEDROCK_CLAUDE_FM: dict[str, tuple[str, str]] = {
     "anthropic.claude-fable-5-2": ("claude-fable-5-2", "Claude Fable 5.2"),  # v2.41.0
     "anthropic.claude-fable-5-1": ("claude-fable-5-1", "Claude Fable 5.1"),
+    "anthropic.claude-opus-5-6": ("claude-opus-5-6", "Claude Opus 5.6"),  # v2.49.0
     "anthropic.claude-opus-5-5": ("claude-opus-5-5", "Claude Opus 5.5"),
     "anthropic.claude-opus-5": ("claude-opus-5", "Claude Opus 5"),
+    "anthropic.claude-sonnet-5-6": ("claude-sonnet-5-6", "Claude Sonnet 5.6"),  # v2.49.0
     "anthropic.claude-sonnet-5-5": ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
     "anthropic.claude-sonnet-5": ("claude-sonnet-5", "Claude Sonnet 5"),
     "anthropic.claude-haiku-5-5": ("claude-haiku-5-5", "Claude Haiku 5.5"),
 }
 _CLAUDE_FAMILY_NAMES = {fk: fam for fk, fam in _BEDROCK_CLAUDE_FM.values()}
 # CP — prober._ANTHROPIC_TARGETS와 같은 substring, 같은 순서(tests가 고정). family_key = "claude-" + substring.
-_CP_TARGETS = ("fable-5-2", "fable-5-1", "opus-5-5", "opus-5", "sonnet-5-5", "sonnet-5", "haiku-5-5")
+_CP_TARGETS = ("fable-5-2", "fable-5-1", "opus-5-6", "opus-5-5", "opus-5", "sonnet-5-6", "sonnet-5-5", "sonnet-5", "haiku-5-5")
 # Anthropic 문서 표의 모델 이름 = family 이름. Haiku 5.5 행은 "(for prompts up to/over 100,000 tokens)" 두 줄이고
 # 파서가 괄호를 지운 같은 이름으로 합친다(100K 이하 = 표준, 초과 = 긴 컨텍스트, v2.33.0).
 ANTHROPIC_DOC_NAMES: dict[str, str] = {f"claude-{s}": _CLAUDE_FAMILY_NAMES[f"claude-{s}"] for s in _CP_TARGETS}

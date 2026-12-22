@@ -10,8 +10,9 @@ from claude_features import catalog, engine, probes as P, transports as T, runne
 def test_surfaces_and_models():
     assert catalog.SURFACES == ["cp", "mantle", "bedrock_messages", "bedrock_invoke", "bedrock_converse"]
     keys = [m["key"] for m in catalog.MODELS]
-    # Fable 5 left the representative models in v2.42.0 (user decision 2026-11-10, ADR-037)
-    assert keys == ["fable-5-2", "fable-5-1", "opus-5-5", "opus-5", "sonnet-5-5", "sonnet-5", "haiku-5-5"]
+    # Fable 5 left the representative models in v2.42.0 (user decision 2026-11-10, ADR-037);
+    # Opus 5.6 and Sonnet 5.6 joined in v2.49.0 (2026-12-21, ADR-045), each in front of its tier
+    assert keys == ["fable-5-2", "fable-5-1", "opus-5-6", "opus-5-5", "opus-5", "sonnet-5-6", "sonnet-5-5", "sonnet-5", "haiku-5-5"]
     assert catalog.MODEL_KEYS == keys
     assert catalog.model_id_for("cp", "fable-5-1") == "claude-fable-5-1"
     assert catalog.model_id_for("mantle", "fable-5-1") is None  # US GovCloud only
@@ -86,13 +87,13 @@ def test_sonnet_55_mantle_is_not_applicable_with_its_own_reason():
 def test_every_unserved_mantle_model_carries_ko_and_en_reasons():
     """mantle None 모델은 KO와 EN 사유를 둘 다 가진다 — 프런트가 그대로 표시하므로 빠지면 일반 폴백 문구가 뜬다."""
     unserved = [m for m in catalog.MODELS if m["mantle"] is None]
-    assert [m["key"] for m in unserved] == ["fable-5-2", "fable-5-1", "sonnet-5-5", "haiku-5-5"]
+    assert [m["key"] for m in unserved] == ["fable-5-2", "fable-5-1", "opus-5-6", "sonnet-5-6", "sonnet-5-5", "haiku-5-5"]
     for m in unserved:
         assert m["mantle_reason"].startswith("측정 불가"), m["key"]
         assert m["mantle_reason_en"].startswith("Not measurable"), m["key"]
     by_key = {m["key"]: m for m in unserved}
     assert "GovCloud" in by_key["fable-5-1"]["mantle_reason_en"]
-    for key in ("fable-5-2", "sonnet-5-5", "haiku-5-5"):
+    for key in ("fable-5-2", "opus-5-6", "sonnet-5-6", "sonnet-5-5", "haiku-5-5"):
         assert "404" in by_key[key]["mantle_reason_en"] and "GovCloud" not in by_key[key]["mantle_reason_en"]
         assert f"anthropic.claude-{key}" in by_key[key]["mantle_reason_en"]
     # 서빙되는 모델에는 사유 키가 없다
@@ -107,11 +108,11 @@ def test_catalog_endpoint_exposes_mantle_reason_en():
     assert list(models) == catalog.MODEL_KEYS
 
 
-def test_catalog_version_bumped_for_fable5_retirement():
+def test_catalog_version_bumped_for_opus56_and_sonnet56():
     # documented 기대치와 MODELS 변경은 CATALOG_VERSION 범프 대상 (CLAUDE.md 규칙) — Haiku 5.5 편입 2026-10-07,
     # structured_outputs, strict_tool_use 기대치 갱신 2026-10-20(AWS 문서 2026-10-19), Fable 5.2 편입 2026-11-09,
-    # Fable 5 제외 2026-11-10(v2.42.0)
-    assert R.CATALOG_VERSION == "2026-11-10"
+    # Fable 5 제외 2026-11-10(v2.42.0), Opus 5.6과 Sonnet 5.6 편입 2026-12-21(v2.49.0)
+    assert R.CATALOG_VERSION == "2026-12-21"
 
 
 def test_documented_defaults_from_overview():
@@ -615,6 +616,9 @@ def test_advisor_pairing():
     assert P._advisor_model("opus-5-5") == "claude-opus-5-5"  # 자기 페어링 (CP 실측 supported, 2026-09-23)
     # sonnet-5 → opus-5 관례를 따른다 (V4: CP 실측 supported, advisor_redacted_result, 2026-09-30)
     assert P._advisor_model("sonnet-5-5") == "claude-opus-5-5"
+    # v2.49.0: the same convention one generation later (CP smoke supported, 2026-12-21)
+    assert P._advisor_model("opus-5-6") == "claude-opus-5-6"
+    assert P._advisor_model("sonnet-5-6") == "claude-opus-5-6"
 
 
 def test_advisor_pairing_covers_every_catalog_model():
@@ -752,12 +756,12 @@ def test_build_jobs_partitions_applicable_and_predecided():
 def test_default_job_count_matches_spec_estimate():
     jobs, decided = R.build_jobs(None, None, None)
     total = len(jobs) + len(decided)
-    assert total == 39 * 5 * 7  # feature × surface × model (1365, v2.42.0~ — Fable 5 제외 전 1560, Fable 5.2 추가 전 1365)
-    # pre-decided 323 = Mantle Fable 5.2 + Mantle Fable 5.1 + Mantle Sonnet 5.5 + Mantle Haiku 5.5 (39 × 4 = 156)
-    #                 + Converse-inexpressible 17 features × 7 models (119)
-    #                 + context_window_1m skipped on mantle/messages/invoke/converse (4 × 7 − 4 overlap = 24)
-    #                 + data_residency not_applicable by doc on mantle/messages/invoke/converse (4 × 7 − 4 overlap = 24)
-    assert (len(jobs), len(decided)) == (1042, 323)
+    assert total == 39 * 5 * 9  # feature × surface × model (1755, v2.49.0~ — Opus 5.6, Sonnet 5.6 추가 전 1365)
+    # pre-decided 447 = Mantle Fable 5.2 + Fable 5.1 + Opus 5.6 + Sonnet 5.6 + Sonnet 5.5 + Haiku 5.5 (39 × 6 = 234)
+    #                 + Converse-inexpressible 17 features × 9 models (153)
+    #                 + context_window_1m skipped on mantle/messages/invoke/converse (4 × 9 − 6 overlap = 30)
+    #                 + data_residency not_applicable by doc on mantle/messages/invoke/converse (4 × 9 − 6 overlap = 30)
+    assert (len(jobs), len(decided)) == (1308, 447)
     # Sonnet 5.5 몫 = 39 × 5 = 195셀 (프로브 133 + 사전판정 62) — Mantle 미서빙이라 Mantle 열 39셀은 전부 사전판정
     s_jobs = [j for j in jobs if j["model_key"] == "sonnet-5-5"]
     s_dec = [d for d in decided if d["model_key"] == "sonnet-5-5"]

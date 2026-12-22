@@ -73,6 +73,7 @@ def test_cp_discovery_with_20261007_model_order_labels_every_id_once():
     matched = {s: prober._match_anthropic_model(s, CP_MODEL_IDS_20261007) for s, _ in prober._ANTHROPIC_TARGETS}
     assert matched["haiku-5-5"] == "claude-haiku-5-5"
     assert matched.pop("fable-5-2") is None  # v2.41.0 target — not in the 2026-10-07 list yet
+    assert matched.pop("opus-5-6") is None and matched.pop("sonnet-5-6") is None  # v2.49.0 targets, not in that list either
     assert None not in matched.values()
     # the list still has the v2.39.0 retired ids; no target registers them
     assert not {"claude-haiku-4-5-20251001", "claude-opus-4-7", "claude-sonnet-4-6"} & set(matched.values())

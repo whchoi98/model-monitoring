@@ -46,6 +46,12 @@ export const MODEL_COLORS: Record<string, string> = {
   "Bedrock Claude Fable 5.2 (US)": "#aed3e0",
   "Bedrock Claude Fable 5.1 (Global)": "#7dd3fc",
   "Bedrock Claude Fable 5.1 (US)": "#0ea5e9",
+  // Claude Opus 5.6 (v2.49.0, 2026-12-21) — Global 호박색 실선, US 옅은 살구색 파선, CP 짙은 주황 점선(같은 패턴 최근접 ΔE 16.2, 17.0,
+  // 18.3, Lab 색조 45~73°). 실선 자리는 19개가 차 있어 15 이상이 나오는 구간이 호박색, 연보라, 짙은 회갈색뿐이었고 Opus의 빨강과
+  // 장미색 구간에는 없었다. 파선은 따뜻한 색 구간에 옅은 단계만 남아 있었다. CP 주황은 패턴이 다른 Haiku 5.5 US(주황 파선)와 7.7,
+  // Global 호박색은 Haiku 5.5 CP(금색 점선)와 12.0이다. 색만으로는 가깝고 선 패턴으로 구분한다.
+  "Bedrock Claude Opus 5.6 (Global)": "#f8a000",
+  "Bedrock Claude Opus 5.6 (US)": "#f8e0d8",
   "Bedrock Claude Opus 5.5 (Global)": "#ff8fab",
   "Bedrock Claude Opus 5.5 (US)": "#e5383b",
   // Claude Opus 5.5 서울 In-Region (v2.48.0, 2026-12-18) — 일점쇄선. Opus 5.5 Global 분홍과 같은 색조의 짙은 장미색(Lab 색조 3.4°, Global 5.3°).
@@ -56,6 +62,12 @@ export const MODEL_COLORS: Record<string, string> = {
   "Bedrock Claude Opus 5 (Global)": "#f43f5e",
   "Bedrock Claude Opus 5 (US)": "#be123c",
   "Bedrock Claude Opus 5 (ap-northeast-2)": "#fda4af",
+  // Claude Sonnet 5.6 (v2.49.0, 2026-12-21) — Global 연보라 실선, US 자홍 파선, CP 자주색 점선(같은 패턴 최근접 ΔE 16.0, 18.6, 16.1,
+  // Lab 색조 -68~-32°). 세 채널 모두 CP Sonnet 5.5 자홍(#e098d0)과 15 이상 떨어진다(15.7, 15.4, 17.2). 한 색조(10° 안)로 묶은 조합은
+  // 패밀리 안 거리 12를 넘지 못해 보라에서 자홍까지로 넓혔다. US 자홍은 패턴이 다른 GPT 6.1 Terra Global(보라 실선)과 5.4,
+  // Global 연보라는 Sonnet 5 서울(일점쇄선)과 7.4다. 색만으로는 가깝고 선 패턴으로 구분한다.
+  "Bedrock Claude Sonnet 5.6 (Global)": "#c8c8f8",
+  "Bedrock Claude Sonnet 5.6 (US)": "#f808f8",
   // Claude Sonnet 5.5 (v2.32.0) — Bedrock Global + CP, US는 2026-10-07에 us. 프로파일이 생겨 v2.33.0에 더했다.
   // US 파선은 보라, 남색이 Sonnet 5 US 파선과 ΔE 15 안쪽이거나 다크 카드 대비 4.5:1 아래라 계열 밖 올리브(같은 패턴 최근접 ΔE 18.7).
   "Bedrock Claude Sonnet 5.5 (Global)": "#818cf8",
@@ -73,11 +85,13 @@ export const MODEL_COLORS: Record<string, string> = {
   "Bedrock Ergo 1.0 (US)": "#f8f000",
   "Anthropic Claude Fable 5.2 (US)": "#47def5",
   "Anthropic Claude Fable 5.1 (US)": "#0369a1",
+  "Anthropic Claude Opus 5.6 (US)": "#c05000",  // v2.49.0 — 패밀리의 기본 선택 선(위 Opus 5.6 주석)
   "Anthropic Claude Opus 5.5 (US)": "#a4161a",
   "Anthropic Claude Opus 5 (US)": "#881337",
   // CP Sonnet 5.5는 CP Sonnet 5(#4338ca)와 같은 점선이라 Sonnet 계열에서 떨어진 밝은 자홍 (v2.32.0).
   // 짙은 보라(#3b0764)는 다크 카드에서 3.05:1로 묻혔다 — 이 색은 다크 8.7:1, 라이트(보정 #8b5e81) 5.1:1.
   "Anthropic Claude Sonnet 5.5 (US)": "#e098d0",
+  "Anthropic Claude Sonnet 5.6 (US)": "#901898",  // v2.49.0 — 다크 카드 대비 4.6:1(보정 #b15db7), 라이트 7.3:1
   "Anthropic Claude Sonnet 5 (US)": "#4338ca",
   "Anthropic Claude Haiku 5.5 (US)": "#ddbb11",
   // GPT 6.3 Astra (v2.47.0) — Global CRIS / US CRIS / us-east-1 인리전 3채널. 연두 계열 한 패밀리(Global 선명한 연두 실선, US 옅은
@@ -133,12 +147,15 @@ export const MODEL_COLORS: Record<string, string> = {
   "OpenAI GPT 5.6 Luna (us-east-1)": "#ff3b0a",
 };
 
-// ⚠️ includes 매칭 — "Fable 5"는 "Fable 5.1", "Fable 5.2"에, "Opus 5"는 "Opus 5.5"에, "Sonnet 5"는 "Sonnet 5.5"에도 포함되므로 긴 이름이 먼저 와야 함.
+// ⚠️ includes 매칭 — "Fable 5"는 "Fable 5.1", "Fable 5.2"에, "Opus 5"는 "Opus 5.6", "Opus 5.5"에, "Sonnet 5"는 "Sonnet 5.6",
+// "Sonnet 5.5"에도 포함되므로 긴 이름이 먼저 와야 함.
 const FAMILY_FALLBACK: [string, string][] = [
   ["Fable 5.2", "#245860"],
   ["Fable 5.1", "#0ea5e9"],
+  ["Opus 5.6", "#f8a000"],
   ["Opus 5.5", "#e5383b"],
   ["Opus 5", "#f43f5e"],
+  ["Sonnet 5.6", "#c8c8f8"],
   ["Sonnet 5.5", "#818cf8"],
   ["Sonnet 5", "#4f46e5"],
   ["Haiku 5.5", "#aa5533"],

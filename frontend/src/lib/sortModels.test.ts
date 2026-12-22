@@ -147,6 +147,54 @@ describe("sortModels — Opus 5.5 vs Opus 5 family ranking", () => {
   });
 });
 
+// Opus 5.6, Sonnet 5.6 (v2.49.0) — includes 매칭에서 "Claude Opus 5"가 "Claude Opus 5.6"에, "Claude Sonnet 5"가 "Claude Sonnet 5.6"에
+// 포함되는 접두 충돌 회귀 방지. 새 모델이 같은 계열의 5.5 앞이다. 채널은 CP, Global, US 셋이고 서울 in-region은 없다.
+describe("sortModels — Opus 5.6 and Sonnet 5.6 family ranking", () => {
+  it("ranks each 5.6 model right before its 5.5 model, as a separate family", () => {
+    for (const line of ["Opus", "Sonnet"]) {
+      const r56 = familyRank(`Bedrock Claude ${line} 5.6 (Global)`);
+      expect(familyRank(`Bedrock Claude ${line} 5.5 (Global)`), line).toBe(r56 + 1);
+      expect(familyRank(`Bedrock Claude ${line} 5 (Global)`), line).toBe(r56 + 2);
+      expect(familyRank(`Bedrock Claude ${line} 5.6 (US)`), line).toBe(r56);
+      expect(familyRank(`Anthropic Claude ${line} 5.6 (US)`), line).toBe(r56);
+    }
+    expect(FAMILY_ORDER.slice(0, 9)).toEqual(["Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.6", "Claude Opus 5.5",
+      "Claude Opus 5", "Claude Sonnet 5.6", "Claude Sonnet 5.5", "Claude Sonnet 5", "Claude Haiku 5.5"]);
+    // a shorter Claude family name always comes after every longer name that contains it
+    const claude = FAMILY_ORDER.filter((family) => family.startsWith("Claude "));
+    for (const [index, family] of claude.entries()) {
+      expect(claude.slice(index + 1).filter((later) => later.includes(family)), family).toEqual([]);
+    }
+  });
+
+  it("groups the three channels of each 5.6 model together, Anthropic first", () => {
+    const rows = [
+      { model_name: "Bedrock Claude Sonnet 5.5 (Global)" },
+      { model_name: "Bedrock Claude Sonnet 5.6 (US)" },
+      { model_name: "Bedrock Claude Opus 5 (ap-northeast-2)" },
+      { model_name: "Bedrock Claude Opus 5.6 (US)" },
+      { model_name: "Anthropic Claude Sonnet 5.6 (US)" },
+      { model_name: "Bedrock Claude Opus 5.5 (ap-northeast-2)" },
+      { model_name: "Bedrock Claude Opus 5.6 (Global)" },
+      { model_name: "Bedrock Claude Sonnet 5.6 (Global)" },
+      { model_name: "Anthropic Claude Opus 5.6 (US)" },
+    ];
+    expect(sortResults(rows).map((r) => r.model_name)).toEqual([
+      "Anthropic Claude Opus 5.6 (US)",
+      "Bedrock Claude Opus 5.6 (Global)",
+      "Bedrock Claude Opus 5.6 (US)",
+      "Bedrock Claude Opus 5.5 (ap-northeast-2)",
+      "Bedrock Claude Opus 5 (ap-northeast-2)",
+      "Anthropic Claude Sonnet 5.6 (US)",
+      "Bedrock Claude Sonnet 5.6 (Global)",
+      "Bedrock Claude Sonnet 5.6 (US)",
+      "Bedrock Claude Sonnet 5.5 (Global)",
+    ]);
+    expect(groupByFamily(rows).map((g) => g.length)).toEqual([3, 1, 1, 3, 1]);
+    for (const row of rows) expect(isExcludedModel(row.model_name), row.model_name).toBe(false);
+  });
+});
+
 // GPT 6 Sol / Luna (v2.27.0) — GPT 6 Astra 다음, GPT 5.x보다 위. 채널은 Global → US → us-east-1.
 describe("sortModels — GPT 6 Sol / Luna", () => {
   it("orders GPT 6 families Astra → Sol → Luna, all above GPT 5.6 Sol", () => {
@@ -305,7 +353,7 @@ describe("sortModels — GPT 6.3 Astra", () => {
     expect(familyRank("OpenAI GPT 6.3 Astra (US)")).toBe(astra);
     expect(familyRank("OpenAI GPT 6.3 Astra (us-east-1)")).toBe(astra);
     expect(astra).not.toBe(familyRank("OpenAI GPT 6 Astra (Global)"));
-    expect(FAMILY_ORDER.slice(8, 11)).toEqual(["Ergo 1.0", "GPT 6.3 Astra", "GPT 6.2 Astra"]);
+    expect(FAMILY_ORDER.slice(10, 13)).toEqual(["Ergo 1.0", "GPT 6.3 Astra", "GPT 6.2 Astra"]);  // two seats later since v2.49.0
     // no family name contains another GPT family name
     const gpt = FAMILY_ORDER.filter((family) => family.startsWith("GPT "));
     for (const family of gpt) {
@@ -353,7 +401,7 @@ describe("sortModels — GPT 6.2 Astra and GPT 6.2 Sol", () => {
     expect(familyRank("OpenAI GPT 6.1 Sol (Global)")).toBe(astra + 2);
     expect(astra).not.toBe(familyRank("OpenAI GPT 6 Astra (Global)"));
     expect(familyRank("OpenAI GPT 6.2 Sol (Global)")).not.toBe(familyRank("OpenAI GPT 6 Sol (Global)"));
-    expect(FAMILY_ORDER.slice(10, 13)).toEqual(["GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol"]);
+    expect(FAMILY_ORDER.slice(12, 15)).toEqual(["GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol"]);  // two seats later since v2.49.0
   });
 
   it("sorts each family's three channels Global → US → us-east-1, apart from GPT 6 Astra and GPT 6 Sol", () => {
@@ -513,9 +561,9 @@ describe("isExcludedModel — families left out of monitoring", () => {
   it("keeps every family still monitored", () => {
     // v2.47.0: GPT 6.3 Astra joined at the top of the GPT block (19 in v2.46.0, when Amazon Ergo 1.0 joined right after Nova 2.0
     // Lite; 18 in v2.45.0, when GPT 5.6 Sol, Terra and Luna came back at the end; 15 in v2.44.0, when GPT 6.2 Astra and GPT 6.2 Sol
-    // joined; 13 in v2.43.0)
-    expect(FAMILY_ORDER).toHaveLength(20);
-    expect(FAMILY_ORDER.slice(7, 9)).toEqual(["Nova 2.0 Lite", "Ergo 1.0"]);
+    // joined; 13 in v2.43.0). v2.49.0: Claude Opus 5.6 and Claude Sonnet 5.6 joined, each right before its 5.5 model (20 before)
+    expect(FAMILY_ORDER).toHaveLength(22);
+    expect(FAMILY_ORDER.slice(9, 11)).toEqual(["Nova 2.0 Lite", "Ergo 1.0"]);
     expect(FAMILY_ORDER.slice(-4)).toEqual(["GPT 6 Luna", "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna"]);
     for (const family of FAMILY_ORDER) expect(isExcludedModel(family), family).toBe(false);
     for (const family of ["Claude Opus 4.7", "Claude Opus 4.6", "Claude Sonnet 4.6", "Claude Haiku 4.5", "GPT 5.4", "Claude Fable 5",

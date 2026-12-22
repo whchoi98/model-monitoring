@@ -67,7 +67,7 @@ def test_temperature_is_suppressed_for_every_fable52_channel():
 
 def test_cp_target_fable52_comes_first_and_is_mirrored_by_pricing():
     substrings = [s for s, _ in prober._ANTHROPIC_TARGETS]
-    assert substrings[:3] == ["fable-5-2", "fable-5-1", "opus-5-5"]  # the "fable-5" target is gone since v2.42.0
+    assert substrings[:3] == ["fable-5-2", "fable-5-1", "opus-5-6"]  # the "fable-5" target is gone since v2.42.0; "opus-5-6" since v2.49.0
     assert dict(prober._ANTHROPIC_TARGETS)["fable-5-2"] == "Anthropic Claude Fable 5.2 (US)"
     assert tuple(substrings) == pricing_sources._CP_TARGETS
 
@@ -78,6 +78,7 @@ def test_cp_discovery_with_20261109_model_order_labels_every_id_once():
     matched = {s: prober._match_anthropic_model(s, CP_MODEL_IDS_20261109) for s, _ in prober._ANTHROPIC_TARGETS}
     assert (matched["fable-5-2"], matched["fable-5-1"]) == ("claude-fable-5-2", "claude-fable-5-1")
     assert "claude-fable-5" in CP_MODEL_IDS_20261109 and "claude-fable-5" not in matched.values()
+    assert matched.pop("opus-5-6") is None and matched.pop("sonnet-5-6") is None  # v2.49.0 targets, not in the 2026-11-09 list
     assert None not in matched.values()
     assert len(set(matched.values())) == len(matched)
     # without its own target the 5.2 id never fell to Fable 5 or 5.1 (what production did before v2.41.0)
@@ -161,7 +162,9 @@ def test_offer_fixture_gives_the_seed_prices():
 
 def test_20261109_doc_lists_every_cp_family_and_the_fable52_price():
     prices = parse_anthropic_pricing_md((FIXTURES / "anthropic_pricing_20261109.md").read_text(encoding="utf-8"))
-    assert set(pricing_sources.ANTHROPIC_DOC_NAMES.values()) <= set(prices)
+    # the two v2.49.0 families are not in the 2026-11-09 document (tests/test_opus56_sonnet56_catalog.py reads the 2026-12-21 one)
+    assert set(pricing_sources.ANTHROPIC_DOC_NAMES.values()) - {"Claude Opus 5.6", "Claude Sonnet 5.6"} <= set(prices)
+    assert not {"Claude Opus 5.6", "Claude Sonnet 5.6"} & set(prices)
     # "$0.20 / MTok<sup>1</sup>" — the footnote says Fable 5.2 and 5.1 cache hits are 0.025x the base input price
     assert prices["Claude Fable 5.2"] == U(8, 40, cache_read="0.20", cache_write=10, cache_write_1h=16)
     assert prices["Claude Fable 5.1"] == U(10, 50, cache_read="0.25", cache_write="12.50", cache_write_1h=20)

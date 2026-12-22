@@ -523,9 +523,11 @@ def _doc():
 
 def test_real_doc_gives_every_monitored_claude_platform_on_aws_family():
     prices = _doc()
-    # the fixture predates Claude Fable 5.2 (v2.41.0) — its row is pinned on the 2026-11-09 doc in test_fable52_catalog.py
-    assert sorted(set(ANTHROPIC_DOC_NAMES.values()) - {"Claude Fable 5.2"}) == sorted(CP_EXPECTED)
-    assert "Claude Fable 5.2" not in prices
+    # the fixture predates Claude Fable 5.2 (v2.41.0) — its row is pinned on the 2026-11-09 doc in test_fable52_catalog.py —
+    # and Claude Opus 5.6, Claude Sonnet 5.6 (v2.49.0), pinned on the 2026-12-21 doc in test_opus56_sonnet56_catalog.py
+    later = {"Claude Fable 5.2", "Claude Opus 5.6", "Claude Sonnet 5.6"}
+    assert sorted(set(ANTHROPIC_DOC_NAMES.values()) - later) == sorted(CP_EXPECTED)
+    assert not later & set(prices)
     assert {name: prices[name] for name in CP_EXPECTED} == CP_EXPECTED
     assert {name: prices[name] for name in CP_RETIRED_V239} == CP_RETIRED_V239
     assert not set(CP_RETIRED_V239) & set(ANTHROPIC_DOC_NAMES.values())

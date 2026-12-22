@@ -25,7 +25,8 @@ logger = logging.getLogger(__name__)
 # 2026-10-20: structured_outputs, strict_tool_use 문서 기대치를 5 surface 전부 ga로(AWS 문서 2026-10-19) — 런 형태는 그대로
 # 2026-11-09: 대표 모델에 Fable 5.2 추가(Mantle 미서빙 → N/A) → 런 형태 1365 → 1560셀 (프로브 1212 + 사전판정 348)
 # 2026-11-10: 대표 모델에서 Fable 5 제외(사용자 결정, ADR-037) → 런 형태 1560 → 1365셀 (프로브 1042 + 사전판정 323)
-CATALOG_VERSION = "2026-11-10"
+# 2026-12-21: 대표 모델에 Opus 5.6, Sonnet 5.6 추가(둘 다 Mantle 미서빙 → N/A, ADR-045) → 런 형태 1365 → 1755셀 (프로브 1308 + 사전판정 447)
+CATALOG_VERSION = "2026-12-21"
 KEEP_RUNS = 60
 _MAX_WORKERS = 4
 

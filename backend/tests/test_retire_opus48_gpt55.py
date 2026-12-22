@@ -38,14 +38,14 @@ def test_the_four_channels_are_out_of_the_catalog_and_the_cp_targets():
     assert not set(RETIRED_V243_MODELS) & set(prober.AVAILABLE_MODELS)
     assert "opus-4-8" not in dict(prober._ANTHROPIC_TARGETS)
     assert tuple(s for s, _ in prober._ANTHROPIC_TARGETS) == pricing_sources._CP_TARGETS == (
-        "fable-5-2", "fable-5-1", "opus-5-5", "opus-5", "sonnet-5-5", "sonnet-5", "haiku-5-5")
+        "fable-5-2", "fable-5-1", "opus-5-6", "opus-5-5", "opus-5", "sonnet-5-6", "sonnet-5-5", "sonnet-5", "haiku-5-5")
     families = [family for _, family, _ in prober._OPENAI_MODEL_SPECS]
     # v2.44.0 added GPT 6.2 Astra and GPT 6.2 Sol in front (ADR-039), v2.45.0 put GPT 5.6 back at the end (ADR-040),
     # v2.47.0 added GPT 6.3 Astra in front (ADR-043) — still no GPT 5.5
     assert families == ["GPT 6.3 Astra", "GPT 6.2 Astra", "GPT 6.2 Sol", "GPT 6.1 Sol", "GPT 6.1 Terra", "GPT 6 Astra",
                         "GPT 6 Sol", "GPT 6 Luna", "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna"]
     assert prober._OPENAI_1P_MODEL_SPECS == []  # the dormant 1P specs were GPT 5.5 and 5.6 only, none came back
-    assert len(ACTIVE_MODELS) == 57  # 39 in v2.43.0, 45 in v2.44.0, 51 in v2.45.0, 53 in v2.46.0, 56 in v2.47.0
+    assert len(ACTIVE_MODELS) == 63  # 39 in v2.43.0, 45 in v2.44.0, 51 in v2.45.0, 53 in v2.46.0, 56 in v2.47.0, 57 in v2.48.0
 
 
 def test_cp_discovery_leaves_claude_opus_4_8_unregistered():
@@ -54,6 +54,7 @@ def test_cp_discovery_leaves_claude_opus_4_8_unregistered():
     matched = {s: prober._match_anthropic_model(s, CP_MODEL_IDS_20261109) for s, _ in prober._ANTHROPIC_TARGETS}
     assert "claude-opus-4-8" not in matched.values()
     assert (matched["opus-5-5"], matched["opus-5"]) == ("claude-opus-5-5", "claude-opus-5")
+    assert matched.pop("opus-5-6") is None and matched.pop("sonnet-5-6") is None  # v2.49.0 targets, not in the 2026-11-09 list
     assert None not in matched.values()
 
 

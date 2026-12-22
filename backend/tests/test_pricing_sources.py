@@ -20,7 +20,7 @@ import pricing_sources as ps
 from pricing_parsers import parse_openai_pricing_md, parse_pricelist
 from pricing_sources import PriceIdentity, active_channels, price_identity, region_of, tier_of
 from tests.pricing_catalog import (
-    ACTIVE_MODELS, CP_MODEL_IDS_20261109, EXPECTED_IDENTITY, HIDDEN_1P_MODELS, OPENAI_LIST_IDS,
+    ACTIVE_MODELS, CP_MODEL_IDS_20261109, CP_MODEL_IDS_20261221, EXPECTED_IDENTITY, HIDDEN_1P_MODELS, OPENAI_LIST_IDS,
 )
 
 SORT_MODELS_TS = pathlib.Path(__file__).resolve().parents[2] / "frontend" / "src" / "lib" / "sortModels.ts"
@@ -48,7 +48,7 @@ class _FakeAnthropic:
     """_discover_anthropic_models가 부르는 /v1/models만 흉내 낸다(네트워크 없음)."""
 
     def __init__(self, **kwargs):
-        page = SimpleNamespace(data=[SimpleNamespace(id=i) for i in CP_MODEL_IDS_20261109])
+        page = SimpleNamespace(data=[SimpleNamespace(id=i) for i in CP_MODEL_IDS_20261221])
         self.models = SimpleNamespace(list=lambda limit=100: page)
 
 
@@ -80,7 +80,7 @@ def test_every_real_active_model_id_is_classified(model_id):
     assert price_identity(model_id) == PriceIdentity(*EXPECTED_IDENTITY[model_id])
 
 
-def test_expected_table_is_the_57_active_channels():
+def test_expected_table_is_the_63_active_channels():
     counts: dict[tuple[str, str], int] = {}
     for _, _, provider, channel, _, _ in EXPECTED_IDENTITY.values():
         counts[(provider, tier_of(channel))] = counts.get((provider, tier_of(channel)), 0) + 1
@@ -92,10 +92,11 @@ def test_expected_table_is_the_57_active_channels():
     # v2.46.0: Amazon Ergo 1.0(Global, US) 추가 — amazon은 Nova 2.0 Lite (US)와 함께 Global 1, US 2
     # v2.47.0: GPT 6.3 Astra(Global, US, us-east-1) 추가
     # v2.48.0: Claude Opus 5.5 서울 in-region 추가 — anthropic in_region 3(Opus 5.5, Opus 5, Sonnet 5)
-    assert counts == {("anthropic", "global"): 7, ("anthropic", "us"): 7, ("anthropic", "cp"): 7,
+    # v2.49.0: Claude Opus 5.6, Claude Sonnet 5.6(Global, US, CP) 추가 — 서울 in-region 채널은 없다(FM이 INFERENCE_PROFILE 전용)
+    assert counts == {("anthropic", "global"): 9, ("anthropic", "us"): 9, ("anthropic", "cp"): 9,
                       ("anthropic", "in_region"): 3, ("amazon", "global"): 1, ("amazon", "us"): 2,
                       ("openai", "global"): 11, ("openai", "us"): 8, ("openai", "in_region"): 11}
-    assert len(EXPECTED_IDENTITY) == 57
+    assert len(EXPECTED_IDENTITY) == 63
 
 
 def test_registered_catalog_minus_hidden_is_exactly_the_active_channels(monkeypatch):
@@ -122,12 +123,12 @@ def test_active_channels_hidden_and_unclassifiable(caplog):
         assert list(active_channels({**HIDDEN_1P_MODELS, **ACTIVE_MODELS}, ["(1P)"])) == list(ACTIVE_MODELS) + OPENAI_LIST_IDS
     assert _warnings(caplog) == []  # 숨김은 조용히 뺀다
     catalog = {"openai:1p:gpt-5.4": "OpenAI GPT 5.4 (1P)",
-               "global.anthropic.claude-sonnet-5-6": "Bedrock Claude Sonnet 5.6 (Global)",
+               "global.anthropic.claude-sonnet-5-7": "Bedrock Claude Sonnet 5.7 (Global)",  # 표에 없는 점 버전(5.6은 v2.49.0에 등록)
                "global.anthropic.claude-sonnet-5": "Bedrock Claude Sonnet 5 (Global)"}
     with caplog.at_level(logging.WARNING, logger="pricing_sources"):
         assert list(active_channels(catalog, [""])) == ["global.anthropic.claude-sonnet-5"]
     warned = " ".join(_warnings(caplog))
-    assert "openai:1p:gpt-5.4" in warned and "claude-sonnet-5-6" in warned
+    assert "openai:1p:gpt-5.4" in warned and "claude-sonnet-5-7" in warned
 
 
 @pytest.mark.parametrize("model_id", [
@@ -145,9 +146,9 @@ def test_active_channels_hidden_and_unclassifiable(caplog):
     # v2.32.0 Bedrock in-region on demand: Seoul Claude FM ids only
     "bedrock:us-east-1:anthropic.claude-opus-5", "bedrock:ap-northeast-1:anthropic.claude-opus-5",
     "bedrock:ap-northeast-2:amazon.nova-2-lite-v1:0", "bedrock:ap-northeast-2:global.anthropic.claude-opus-5",
-    "bedrock:ap-northeast-2:anthropic.claude-sonnet-5-6", "bedrock:ap-northeast-2", "bedrock::anthropic.claude-opus-5",
+    "bedrock:ap-northeast-2:anthropic.claude-sonnet-5-7", "bedrock:ap-northeast-2", "bedrock::anthropic.claude-opus-5",
     "bedrock:ap-northeast-2:openai.gpt-6-sol", "openai:ap-northeast-2:openai.gpt-6-sol",
-    "global.anthropic.claude-sonnet-5-6", "us.anthropic.claude-sonnet-5-5-v1:0", "openai:global:global.openai.gpt-6.3-sol",
+    "global.anthropic.claude-sonnet-5-7", "us.anthropic.claude-sonnet-5-5-v1:0", "openai:global:global.openai.gpt-6.3-sol",
     "openai-list:gpt-6.1-sol-mini",
 ])
 def test_unclassifiable_model_ids_return_none(model_id):
@@ -159,7 +160,8 @@ def test_cp_point_release_safety():
         "claude-opus-5", "claude-opus-5-5", "claude-fable-5", "claude-fable-5-1", "claude-opus-4-8-20260101",
         "claude-haiku-4-5-20251001", "claude-opus-4-7", "claude-sonnet-4-6",
         "claude-opus-5-20261015", "claude-fable-5-1-20261015", "claude-sonnet-5-5", "claude-sonnet-5",
-        "claude-sonnet-5-5-20261101", "claude-sonnet-5-6", "claude-opus-5-6")}
+        "claude-sonnet-5-5-20261101", "claude-sonnet-5-6", "claude-opus-5-6", "claude-opus-5-6-20270115",
+        "claude-sonnet-5-7", "claude-opus-5-7")}
     assert {m: (i.family_key if i else None) for m, i in fk.items()} == {
         "claude-opus-5": "claude-opus-5", "claude-opus-5-5": "claude-opus-5-5",
         "claude-fable-5": None, "claude-fable-5-1": "claude-fable-5-1",  # Fable 5는 v2.42.0 제외 — 5.1로 오분류되지 않는다
@@ -168,10 +170,14 @@ def test_cp_point_release_safety():
         "claude-opus-5-20261015": "claude-opus-5", "claude-fable-5-1-20261015": "claude-fable-5-1",
         "claude-sonnet-5-5": "claude-sonnet-5-5", "claude-sonnet-5": "claude-sonnet-5",  # v2.32.0 타깃
         "claude-sonnet-5-5-20261101": "claude-sonnet-5-5",
-        "claude-sonnet-5-6": None, "claude-opus-5-6": None,  # 타깃 없는 점 버전은 fail-closed
+        # v2.49.0 타깃 — 5.5나 5로 오분류되지 않는다
+        "claude-sonnet-5-6": "claude-sonnet-5-6", "claude-opus-5-6": "claude-opus-5-6",
+        "claude-opus-5-6-20270115": "claude-opus-5-6",
+        "claude-sonnet-5-7": None, "claude-opus-5-7": None,  # 타깃 없는 점 버전은 fail-closed
     }
     assert price_identity("global.anthropic.claude-sonnet-5-5").family_key == "claude-sonnet-5-5"
-    assert price_identity("global.anthropic.claude-sonnet-5-6") is None
+    assert price_identity("global.anthropic.claude-sonnet-5-6").family_key == "claude-sonnet-5-6"
+    assert price_identity("global.anthropic.claude-sonnet-5-7") is None
 
 
 def test_cp_family_key_does_not_depend_on_target_order(monkeypatch):
@@ -183,10 +189,14 @@ def test_cp_family_key_does_not_depend_on_target_order(monkeypatch):
     assert ps._cp_family_key("claude-opus-5") == "claude-opus-5"
     assert ps._cp_family_key("claude-sonnet-5-5") == "claude-sonnet-5-5"
     assert ps._cp_family_key("claude-sonnet-5") == "claude-sonnet-5"
+    assert ps._cp_family_key("claude-opus-5-6") == "claude-opus-5-6"  # v2.49.0
+    assert ps._cp_family_key("claude-sonnet-5-6") == "claude-sonnet-5-6"
 
 
 @pytest.mark.parametrize("actual_id", [
-    *CP_MODEL_IDS_20261109, "claude-haiku-5-6", "claude-haiku-5-5-20261101", "claude-sonnet-5-6", "claude-sonnet-5-5-20261101", "claude-opus-5-6", "claude-fable-5-3", "claude-fable-5-2-20261201",
+    *dict.fromkeys([*CP_MODEL_IDS_20261109, *CP_MODEL_IDS_20261221]),  # incl. claude-opus-5-6 and claude-sonnet-5-6 (v2.49.0)
+    "claude-haiku-5-6", "claude-haiku-5-5-20261101", "claude-sonnet-5-7", "claude-sonnet-5-5-20261101", "claude-opus-5-7",
+    "claude-sonnet-5-6-20270115", "claude-fable-5-3", "claude-fable-5-2-20261201",
     "claude-opus-5-20261015", "claude-fable-5-1-20261015", "claude-haiku-4-5", "claude-sonnet-4-6-20260101",
 ])
 def test_cp_classification_agrees_with_prober_matching(actual_id):
@@ -211,9 +221,11 @@ def test_family_order_matches_frontend_sort_models():
     m = re.search(r"export const FAMILY_ORDER = \[(.*?)\];", SORT_MODELS_TS.read_text(encoding="utf-8"), re.S)
     assert m and ps.FAMILY_ORDER == tuple(re.findall(r'"([^"]+)"', m.group(1)))
     # v2.44.0: + GPT 6.2 Astra, GPT 6.2 Sol; v2.45.0: + GPT 5.6 Sol, Terra, Luna back; v2.46.0: + Ergo 1.0; v2.47.0: + GPT 6.3 Astra
-    assert len(ps.FAMILY_ORDER) == 20
-    assert ps.FAMILY_ORDER[7:11] == ("Nova 2.0 Lite", "Ergo 1.0", "GPT 6.3 Astra", "GPT 6.2 Astra")  # the Amazon pair, then OpenAI
-    assert ps.FAMILY_ORDER[:3] == ("Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.5")  # Fable 5는 v2.42.0 제외
+    # v2.49.0: + Claude Opus 5.6, Claude Sonnet 5.6 (each right before its 5.5 model)
+    assert len(ps.FAMILY_ORDER) == 22
+    assert ps.FAMILY_ORDER[9:13] == ("Nova 2.0 Lite", "Ergo 1.0", "GPT 6.3 Astra", "GPT 6.2 Astra")  # the Amazon pair, then OpenAI
+    assert ps.FAMILY_ORDER[:4] == ("Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.6", "Claude Opus 5.5")  # Fable 5는 v2.42.0 제외
+    assert ps.FAMILY_ORDER.index("Claude Sonnet 5.6") + 1 == ps.FAMILY_ORDER.index("Claude Sonnet 5.5")
     assert "Claude Fable 5" not in ps.FAMILY_ORDER
     assert not {"Claude Opus 4.7", "Claude Opus 4.6", "Claude Sonnet 4.6", "Claude Haiku 4.5", "GPT 5.4"} & set(ps.FAMILY_ORDER)
     assert not {"Claude Opus 4.8", "GPT 5.5"} & set(ps.FAMILY_ORDER)  # v2.43.0 (GPT 5.6 left then too, back in v2.45.0)
@@ -296,7 +308,7 @@ def test_source_metadata_constants():
         "https://developers.openai.com/api/docs/pricing.md", "openai-pricing",
         "https://developers.openai.com/api/docs/pricing", "openai-list:",
     )
-    assert ps.ANTHROPIC_DOC_NAMES["claude-opus-5-5"] == "Claude Opus 5.5" and len(ps.ANTHROPIC_DOC_NAMES) == 7
+    assert ps.ANTHROPIC_DOC_NAMES["claude-opus-5-5"] == "Claude Opus 5.5" and len(ps.ANTHROPIC_DOC_NAMES) == 9
     assert "claude-fable-5" not in ps.ANTHROPIC_DOC_NAMES  # v2.42.0
     assert "claude-opus-4-8" not in ps.ANTHROPIC_DOC_NAMES  # v2.43.0
     assert ps.ANTHROPIC_DOC_NAMES["claude-fable-5-2"] == "Claude Fable 5.2"

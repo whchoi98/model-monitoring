@@ -139,9 +139,9 @@ def test_production_env_registers_27_openai_channels(monkeypatch):
     assert by_region == {"global": 10, "us": 7, "us-east-1": 10}
     # the v2.45.0 env: the catalog of today minus the three GPT 6.3 Astra channels v2.47.0 added
     assert openai == {k: v for k, v in ACTIVE_MODELS.items() if k.startswith("openai:") and "gpt-6.3-astra" not in k}
-    # Bedrock 20 + Claude Platform on AWS 7 + OpenAI 30 (51 until v2.46.0 added Amazon Ergo 1.0, 53 until v2.47.0 GPT 6.3 Astra,
-    # 56 until v2.48.0 the Seoul in-region channel of Claude Opus 5.5)
-    assert len(ACTIVE_MODELS) == 57
+    # Bedrock 24 + Claude Platform on AWS 9 + OpenAI 30 (51 until v2.46.0 added Amazon Ergo 1.0, 53 until v2.47.0 GPT 6.3 Astra,
+    # 56 until v2.48.0 the Seoul in-region channel of Claude Opus 5.5, 57 until v2.49.0 Claude Opus 5.6 and Sonnet 5.6)
+    assert len(ACTIVE_MODELS) == 63
 
 
 def test_gpt56_ids_keep_the_gpt5_reasoning_marker_and_no_hide_pattern():
@@ -217,8 +217,9 @@ def test_bench_appends_gpt56_terra_to_both_lanes_and_leaves_sol_and_luna_out(mon
 
 def test_family_order_ends_with_the_gpt56_families():
     assert FAMILY_ORDER[-4:] == ("GPT 6 Luna", "GPT 5.6 Sol", "GPT 5.6 Terra", "GPT 5.6 Luna")
-    # 15 in v2.44.0, 18 in v2.45.0 (v2.46.0 added Ergo 1.0 after Nova 2.0 Lite, v2.47.0 GPT 6.3 Astra in front of GPT 6.2 Astra)
-    assert len(FAMILY_ORDER) == 20
+    # 15 in v2.44.0, 18 in v2.45.0 (v2.46.0 added Ergo 1.0 after Nova 2.0 Lite, v2.47.0 GPT 6.3 Astra in front of GPT 6.2 Astra,
+    # v2.49.0 Claude Opus 5.6 and Claude Sonnet 5.6 in front of their 5.5 models)
+    assert len(FAMILY_ORDER) == 22
 
 
 @pytest.mark.parametrize("family", list(MODELS))

@@ -287,7 +287,7 @@ def test_family_order_puts_ergo_right_after_nova():
     order = pricing_sources.FAMILY_ORDER
     assert order.index("Ergo 1.0") == order.index("Nova 2.0 Lite") + 1
     assert order[order.index("Ergo 1.0") + 1] == "GPT 6.3 Astra"  # "GPT 6.2 Astra" until v2.47.0 put GPT 6.3 Astra in front
-    assert len(order) == 20  # 18 in v2.45.0, 19 in v2.46.0
+    assert len(order) == 22  # 18 in v2.45.0, 19 in v2.46.0, 20 in v2.47.0; v2.49.0 added Claude Opus 5.6 and Sonnet 5.6
     assert not pricing_sources.keeps_long_context(price_identity(E_G))  # no long-context price is stored for Ergo
 
 

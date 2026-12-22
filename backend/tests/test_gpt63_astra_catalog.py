@@ -194,7 +194,7 @@ def test_bench_appends_gpt63_astra_last_in_both_lanes(monkeypatch):
 def test_family_order_puts_gpt63_astra_in_front_of_gpt62():
     at = FAMILY_ORDER.index(FAMILY)
     assert FAMILY_ORDER[at - 1:at + 3] == ("Ergo 1.0", FAMILY, "GPT 6.2 Astra", "GPT 6.2 Sol")
-    assert len(FAMILY_ORDER) == 20  # 19 in v2.46.0
+    assert len(FAMILY_ORDER) == 22  # 19 in v2.46.0, 20 in v2.47.0; v2.49.0 added Claude Opus 5.6 and Sonnet 5.6
 
 
 def test_price_identity_and_seed():

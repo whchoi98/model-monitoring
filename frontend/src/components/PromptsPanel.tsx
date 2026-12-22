@@ -25,20 +25,26 @@ import RefreshControls from "./RefreshControls";
 // anthropic.claude-sonnet-5-5를 받는다(2026-10-07 실측, 백엔드가 프로파일 접두를 떼어 FM id로 보낸다).
 // Fable 5.2(Global, US)는 v2.41.0 — anthropic.claude-fable-5-2도 200(2026-11-09 실측).
 // Amazon Ergo 1.0(Global, US)은 v2.46.0 — amazon.ergo-1.0도 200(2026-12-02 실측).
+// Opus 5.6, Sonnet 5.6(Global, US)은 v2.49.0에 더했다. anthropic.claude-opus-5-6, anthropic.claude-sonnet-5-6도 200이었다(2026-12-21 측정).
+// 첫 항목(Fable 5.2 Global)이 기본 선택이라 새 모델은 그 뒤, 같은 계열의 5.5 앞에 둔다.
 const OPTIMIZE_TARGET_MODELS: { id: string; label: string }[] = [
   // Bedrock Global Anthropic
   { id: "global.anthropic.claude-fable-5-2", label: "Bedrock Claude Fable 5.2 (Global)" },
   { id: "global.anthropic.claude-fable-5-1", label: "Bedrock Claude Fable 5.1 (Global)" },
+  { id: "global.anthropic.claude-opus-5-6", label: "Bedrock Claude Opus 5.6 (Global)" },
   { id: "global.anthropic.claude-opus-5-5", label: "Bedrock Claude Opus 5.5 (Global)" },
   { id: "global.anthropic.claude-opus-5", label: "Bedrock Claude Opus 5 (Global)" },
+  { id: "global.anthropic.claude-sonnet-5-6", label: "Bedrock Claude Sonnet 5.6 (Global)" },
   { id: "global.anthropic.claude-sonnet-5-5", label: "Bedrock Claude Sonnet 5.5 (Global)" },
   { id: "global.anthropic.claude-sonnet-5", label: "Bedrock Claude Sonnet 5 (Global)" },
   { id: "global.anthropic.claude-haiku-5-5", label: "Bedrock Claude Haiku 5.5 (Global)" },
   // Bedrock US Anthropic
   { id: "us.anthropic.claude-fable-5-2", label: "Bedrock Claude Fable 5.2 (US)" },
   { id: "us.anthropic.claude-fable-5-1", label: "Bedrock Claude Fable 5.1 (US)" },
+  { id: "us.anthropic.claude-opus-5-6", label: "Bedrock Claude Opus 5.6 (US)" },
   { id: "us.anthropic.claude-opus-5-5", label: "Bedrock Claude Opus 5.5 (US)" },
   { id: "us.anthropic.claude-opus-5", label: "Bedrock Claude Opus 5 (US)" },
+  { id: "us.anthropic.claude-sonnet-5-6", label: "Bedrock Claude Sonnet 5.6 (US)" },
   { id: "us.anthropic.claude-sonnet-5-5", label: "Bedrock Claude Sonnet 5.5 (US)" },
   { id: "us.anthropic.claude-sonnet-5", label: "Bedrock Claude Sonnet 5 (US)" },
   { id: "us.anthropic.claude-haiku-5-5", label: "Bedrock Claude Haiku 5.5 (US)" },

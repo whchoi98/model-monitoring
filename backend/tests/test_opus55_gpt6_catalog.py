@@ -54,8 +54,10 @@ def test_cp_discovery_with_live_model_order_labels_every_id_correctly():
     assert matched == {
         "fable-5-2": None,  # v2.41.0 타깃 — 2026-09-23 목록에는 아직 없다
         "fable-5-1": "claude-fable-5-1",
+        "opus-5-6": None,  # v2.49.0 타깃 — 2026-09-23 목록에는 아직 없다
         "opus-5-5": "claude-opus-5-5",
         "opus-5": "claude-opus-5",
+        "sonnet-5-6": None,  # v2.49.0 타깃 — 2026-09-23 목록에는 아직 없다
         "sonnet-5-5": None,  # v2.32.0 타깃 — 2026-09-23 목록에는 아직 없다
         "sonnet-5": "claude-sonnet-5",
         "haiku-5-5": None,  # v2.33.0 타깃 — 2026-09-23 목록에는 아직 없다
@@ -70,12 +72,14 @@ def test_cp_discovery_with_live_model_order_labels_every_id_correctly():
 
 
 def test_point_release_without_target_never_hijacks_base_label():
-    # 타깃이 아직 없는 미래 점 버전(sonnet-5-6)이 먼저 와도 Sonnet 5 라벨은 claude-sonnet-5로.
-    # (sonnet-5-5는 v2.32.0부터 자기 타깃이 있어 예시를 한 단계 올렸다 — 가드 회귀 방지 유지)
-    assert "sonnet-5-6" not in dict(prober._ANTHROPIC_TARGETS)
-    assert prober._match_anthropic_model("sonnet-5", ["claude-sonnet-5-6", "claude-sonnet-5"]) == "claude-sonnet-5"
+    # 타깃이 아직 없는 미래 점 버전(sonnet-5-7)이 먼저 와도 Sonnet 5 라벨은 claude-sonnet-5로.
+    # (sonnet-5-5는 v2.32.0, sonnet-5-6은 v2.49.0부터 자기 타깃이 있어 예시를 한 단계씩 올렸다 — 가드 회귀 방지 유지)
+    assert "sonnet-5-7" not in dict(prober._ANTHROPIC_TARGETS)
+    assert prober._match_anthropic_model("sonnet-5", ["claude-sonnet-5-7", "claude-sonnet-5"]) == "claude-sonnet-5"
     # 점 버전만 서빙되면 base 라벨은 등록하지 않는다 (None → warning 후 skip).
-    assert prober._match_anthropic_model("sonnet-5", ["claude-sonnet-5-6"]) is None
+    assert prober._match_anthropic_model("sonnet-5", ["claude-sonnet-5-7"]) is None
+    # 가장 가까운 점 버전 타깃(sonnet-5-6)도 그 id를 가져가지 않는다 — "sonnet-5-6"은 "claude-sonnet-5-7"의 부분 문자열이 아니다
+    assert prober._match_anthropic_model("sonnet-5-6", ["claude-sonnet-5-7"]) is None
     assert prober._match_anthropic_model("opus-5", ["claude-opus-5-5"]) is None
 
 

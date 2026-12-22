@@ -136,7 +136,7 @@ describe("trend chart line encoding", () => {
   const selection = [...defaultTrendSelection(CATALOG)];
 
   test("no two default-selected series share both colour and pattern, in either theme", () => {
-    expect(selection.length).toBeGreaterThanOrEqual(20);  // one series per family — 20 families since v2.47.0 (19 in v2.46.0, 18 in v2.45.0, 15 in v2.44.0, 13 in v2.43.0)
+    expect(selection.length).toBeGreaterThanOrEqual(22);  // one series per family — 22 families since v2.49.0 (20 in v2.47.0, 19 in v2.46.0, 18 in v2.45.0, 15 in v2.44.0, 13 in v2.43.0)
     for (const theme of THEMES) {
       const encodings = selection.map((name) => `${getColor(name, theme)}|${lineDash(name) ?? "solid"}`);
       expect(new Set(encodings).size).toBe(selection.length);
@@ -442,5 +442,45 @@ describe("trend chart line encoding", () => {
     expect(Math.abs(hues[0] - hues[1])).toBeLessThan(10);
     expect(selection).toContain("Anthropic Claude Opus 5.5 (US)");
     expect(selection).not.toContain(name);
+  });
+
+  test("v2.49.0 Claude Opus 5.6 and Claude Sonnet 5.6 channels stay clear of other models with the same pattern and keep the contrast floor", () => {
+    for (const family of ["Claude Opus 5.6", "Claude Sonnet 5.6"]) {
+      const names = [`Bedrock ${family} (Global)`, `Bedrock ${family} (US)`, `Anthropic ${family} (US)`];
+      expect(names.map(lineDash)).toEqual([undefined, "6 3", "2 3"]);
+      for (const name of names) {
+        expect(CATALOG).toContain(name);
+        // the 5.5 and 5 models of the same line and the other 5.6 model are other models: none of them is skipped
+        const nearest = nearestSamePattern(name, (other) => other.includes(family));
+        expect(nearest.delta, `${name} vs ${nearest.other} (${nearest.theme})`).toBeGreaterThanOrEqual(MIN_DELTA_E);
+        for (const theme of THEMES) {
+          for (const card of CARD_BACKGROUNDS[theme]) {
+            expect(contrastRatio(getColor(name, theme), card), `${name} on ${card} (${theme})`)
+              .toBeGreaterThanOrEqual(MIN_CONTRAST[theme]);
+          }
+        }
+      }
+      // three distinct steps in both themes (one Lab hue did not fit: the solid seats left were amber and pale violet only)
+      for (const theme of THEMES) {
+        for (const [i, first] of names.entries()) {
+          for (const second of names.slice(i + 1)) {
+            expect(distance(first, second, theme), `${first} vs ${second} (${theme})`).toBeGreaterThanOrEqual(12);
+          }
+        }
+        // the CP line is the family's default series: it keeps its distance from CP Sonnet 5.5
+        expect(distance(names[2], "Anthropic Claude Sonnet 5.5 (US)", theme), `${family} vs CP Sonnet 5.5 (${theme})`)
+          .toBeGreaterThanOrEqual(MIN_DELTA_E);
+      }
+      expect(selection).toContain(names[2]);
+      expect(selection).not.toContain(names[0]);
+      // "Opus 5" and "Sonnet 5" are substrings of the 5.6 labels: an unknown channel falls back to the 5.6 Global colour
+      expect(getColor(`Bedrock ${family} (ap-northeast-2)`, "dark")).toBe(getColor(names[0], "dark"));
+    }
+    // the fallbacks of the neighbours are unchanged
+    expect(getColor("Bedrock Claude Opus 5.5 (us-west-2)", "dark")).toBe(getColor("Bedrock Claude Opus 5.5 (US)", "dark"));
+    expect(getColor("Bedrock Claude Sonnet 5.5 (us-west-2)", "dark")).toBe(getColor("Bedrock Claude Sonnet 5.5 (Global)", "dark"));
+    expect(getColor("Bedrock Claude Opus 5 (us-west-2)", "dark")).toBe(getColor("Bedrock Claude Opus 5 (Global)", "dark"));
+    // the default selection still holds one series per Claude family: the CP line of each
+    expect(selection.filter((name) => name.startsWith("Anthropic "))).toHaveLength(9);
   });
 });

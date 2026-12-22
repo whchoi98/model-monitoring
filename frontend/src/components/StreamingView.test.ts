@@ -33,6 +33,19 @@ describe("extractModelName", () => {
     expect(name("global.anthropic.claude-fable-5-1:1")).toBe("Claude Fable 5.1 (Global)");
     expect(name("us.anthropic.claude-fable-5:1")).not.toContain("Fable");  // Fable 5 left monitoring in v2.42.0
   });
+  test("Opus 5.6, Sonnet 5.6(v2.49.0)은 같은 계열의 5.5나 5로 접히지 않는다", () => {
+    expect(name("global.anthropic.claude-opus-5-6:1")).toBe("Claude Opus 5.6 (Global)");
+    expect(name("us.anthropic.claude-opus-5-6:1")).toBe("Claude Opus 5.6");
+    expect(name("anthropic:claude-opus-5-6:2")).toBe("Claude Opus 5.6");
+    expect(name("global.anthropic.claude-sonnet-5-6:1")).toBe("Claude Sonnet 5.6 (Global)");
+    expect(name("us.anthropic.claude-sonnet-5-6:1")).toBe("Claude Sonnet 5.6");
+    expect(name("anthropic:claude-sonnet-5-6:3")).toBe("Claude Sonnet 5.6");
+    // 이웃 패밀리는 그대로다
+    expect(name("global.anthropic.claude-opus-5-5:1")).toBe("Claude Opus 5.5 (Global)");
+    expect(name("global.anthropic.claude-opus-5:1")).toBe("Claude Opus 5 (Global)");
+    expect(name("anthropic:claude-sonnet-5-5:1")).toBe("Claude Sonnet 5.5");
+    expect(name("anthropic:claude-sonnet-5:1")).toBe("Claude Sonnet 5");
+  });
   test("GPT 6.1 Sol 3채널과 GPT 6 Sol은 서로 구분된다", () => {
     expect(name("openai:global:global.openai.gpt-6.1-sol:1")).toBe("GPT 6.1 Sol (Global)");
     expect(name("openai:us:us.openai.gpt-6.1-sol:1")).toBe("GPT 6.1 Sol (US)");
