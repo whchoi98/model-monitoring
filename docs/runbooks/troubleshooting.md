@@ -737,7 +737,7 @@ IAM 거부 문구에는 호출자의 ARN(전용 키 계정)이 들어 있다. �
 ## GPT 6.3 Astra 세 채널 429: 할당량 0 (v2.47.0, ADR-043)
 
 **배경**: v2.47.0은 GPT 6.3 Astra 3채널을 더한다(`openai:global:global.openai.gpt-6.3-astra`, `openai:us:us.openai.gpt-6.3-astra`,
-`openai:us-east-1:openai.gpt-6.3-astra`). 2026-12-11, 2026-12-12, 2026-12-18 확인에서 세 채널이 모두 HTTP 429였다. 원인은 이 계정에 적용된
+`openai:us-east-1:openai.gpt-6.3-astra`). 2026-12-11, 2026-12-12, 2026-12-18, 2026-12-21 확인에서 세 채널이 모두 HTTP 429였다. 원인은 이 계정에 적용된
 교차 리전 할당량 두 개가 0 TPM인 것이다(US 채널은 us-east-1, Global 채널은 서울의 항목). Mantle us-east-1 채널은 적용값이 0이 아닌데도 429였고 그 원인은 확인하지 못했다.
 그래서 GPT 6.3 Astra env는 아직 배포하지 않았고 운영은 v2.48.0, 54채널이다(`deploy.md` §5-20, §5-21). v2.47.0 코드는 운영 이미지에
 있지만 env가 없어 세 채널이 등록되지 않는다. 사용자가 2026-12-18에 GPT 6.3 Astra 배포를 대기하기로 했다.
@@ -756,6 +756,7 @@ IAM 거부 문구에는 호출자의 ARN(전용 키 계정)이 들어 있다. �
 2026-12-11 22:18 UTC에는 서울에 없었고 2026-12-12 02:24 UTC에 있었다. us-east-1에도 같은 코드의 항목이 있지만(적용값 0)
 us-east-1에서 Global 프로파일을 호출할 때의 할당량이라 이 프로젝트의 채널과는 관계가 없다. 2026-12-12 현재 할당량 변경 요청 이력은 없다.
 2026-12-18에도 `L-490FC1B8`(us-east-1)과 `L-1A0A5807`(서울)의 적용값은 0이었고 두 코드 모두 증가 요청 이력이 없었다.
+2026-12-21 21:42 UTC에도 두 적용값은 0이었고 증가 요청 이력이 없었다.
 
 ### 증상
 
@@ -801,3 +802,15 @@ aws service-quotas list-requested-service-quota-change-history-by-quota --servic
   과도 상태일 수 있다. GPT 6.2 때 Mantle us-east-1 채널이 그랬고 다음 회차부터 success였다(`deploy.md` §5-16의 2번, ADR-039).
 - GPT 6.3 Astra의 지연 시간, 벤치 요청 형태(`cached_tokens`), `reasoning_tokens`는 2026-12-11 현재 측정값이 없다. 호출이 되면
   `deploy.md` §5-20의 "배포 뒤 처음 측정할 것"을 한다.
+
+## Claude Opus 5.6, Claude Sonnet 5.6: `inconclusive` 셀 4개, Mantle 측정 불가, 400 두 가지 (v2.49.0, ADR-045)
+
+**배경**: v2.49.0은 Claude Opus 5.6과 Claude Sonnet 5.6을 여섯 채널(모델마다 Bedrock Global, Bedrock US, Claude Platform on AWS)로 더한다.
+2026-12-21 기준으로 배포하지 않았다(`deploy.md` §5-23). 아래 원인은 2026-12-21의 직접 호출과 스모크 런에서 확인한 것이고, 증상은 배포한 뒤에 본다.
+
+| 증상 | 원인 | 조치 |
+|------|------|------|
+| `/claude-features`에서 두 모델의 `bedrock_converse` 열 `effort`, `extended_thinking` 셀 4개가 매 런 `inconclusive` | Bedrock Converse는 두 모델의 모델 쪽 검증 실패를 모두 `The model returned the following errors: The provided request is not valid`로 돌려주고 어느 파라미터인지 알려 주지 않는다. InvokeModel, Bedrock Messages API, Claude Platform on AWS는 파라미터 이름을 알려 준다. 프로브는 `engine.is_generic_model_rejection()`으로 이 문구를 찾아 `inconclusive`로 기록한다 | 정상 동작이다. 2026-12-21 개발 호스트 스모크에서 확인했다. 지원 여부는 같은 행의 다른 surface 셀에서 본다 |
+| `/claude-features`에서 두 모델의 Mantle 열이 측정 불가 | Mantle us-east-1이 두 모델에 404 `not_found_error`를 돌려준다(2026-12-21 측정, 같은 곳의 `anthropic.claude-opus-5-5`는 200) | 정상 동작이다. 카탈로그가 `mantle_reason`과 함께 측정 불가로 표시한다 |
+| 두 모델에 forced `tool_choice`를 보낸 호출이 400 | Bedrock과 Claude Platform on AWS 모두 forced `tool_choice`를 거부하고 `auto`는 받는다 | 패리티 프로브는 `auto`로 보낸다(`_NO_FORCED_TOOL_CHOICE_MARKERS`의 `opus-5-6`, `sonnet-5-6`). 직접 호출할 때도 `auto`를 쓴다 |
+| 두 모델에 temperature를 보낸 호출이 400 | 두 모델은 temperature를 받지 않는다 | prober는 보내지 않는다(`_REASONING_MODEL_PATTERNS`의 `opus-5`, `sonnet-5`). 직접 호출할 때는 필드를 뺀다 |

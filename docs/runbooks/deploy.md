@@ -1909,6 +1909,171 @@ aws ecs describe-services --cluster bedrock-monitor --services backend frontend 
 - 이 배포 뒤 운영은 frontend와 backend의 이미지 태그가 다르다. 다음 CDK 배포에서는 §3 경고 블록의 확인 명령으로 두 URI를 서비스에서 읽는다.
 - 롤백은 배포 직전 frontend digest(`v64a9bee`, `sha256:5c52cc1d…8758d`)를 같은 명령으로 다시 배포하는 것이다(`rollback.md` "v2.48.1을 되돌릴 때").
 
+### 5-23. v2.49.0 배포 경로와 확인 (Claude Opus 5.6, Claude Sonnet 5.6)
+
+**배포하지 않았다(2026-12-21 기준).** 브랜치 `feat/claude-sonnet-opus-5-6`에서 만들었고 v2.48.1 브랜치 위에 있다. 아래 기댓값은 코드와 테스트,
+그리고 2026-12-21에 개발 호스트에서 실행한 스모크(운영 DB에 쓰지 않았다)에서 읽은 값이다. 운영에서 확인한 값은 "결정 시점의 운영"으로 따로 적었다.
+배포한 뒤에는 이 문단과 문서의 미배포 문구를 고친다.
+
+**v2.49.0의 변경**: 채널 6개를 더한다(ADR-045). `global.anthropic.claude-opus-5-6`, `us.anthropic.claude-opus-5-6`, `anthropic:claude-opus-5-6`,
+`global.anthropic.claude-sonnet-5-6`, `us.anthropic.claude-sonnet-5-6`, `anthropic:claude-sonnet-5-6`이다. 새 env가 없고 IAM도 바뀌지 않는다
+(backend와 스케줄 태스크 역할 모두 `foundation-model/*`과 `inference-profile/*`을 허용한다). CDK 리소스와 DB 스키마 변경도 없다.
+backend와 frontend 이미지가 둘 다 바뀌므로 §5-22의 frontend 전용 경로는 쓰지 않는다. backend 기동 seed가 6채널의 단가 행을 추가한다.
+Claude Platform on AWS 2채널은 `/v1/models` 탐색으로 등록되므로 backend가 새 이미지로 기동한 뒤에 `/api/models`에 나온다.
+
+**GPT 6.3 Astra는 계속 대기한다**: 2026-12-21 21:42 UTC에 §5-20의 0번을 다시 확인했다. 적용 할당량 `L-490FC1B8`(us-east-1)과 `L-1A0A5807`(서울)이
+0이고 증가 요청 이력이 없다. Global, US, Mantle us-east-1 단건 호출은 모두 429였고 같은 방법의 GPT 6.2 Astra 세 채널은 200이었다.
+그래서 v2.49.0도 §5-21의 셋째 경로로 배포한다.
+
+| 경로 | 방법 | 배포 뒤 활성 채널 |
+|---|---|---|
+| v2.46.1 `cdk/`로 CDK 배포 (권고) | v2.49.0 이미지 두 개를 §2대로 immutable tag로 push하고 digest를 고정해 `BedrockMonitor-AppServices` + `BedrockMonitor-Scheduler`를 배포한다. `cdk/`는 v2.46.1의 것(커밋 `0592668`)을 쓴다. `cdk diff`의 기댓값은 task def 9개(backend, frontend, 스케줄 태스크 7개)의 이미지 교체뿐이다 | 60 (Bedrock 24, CP 9, OpenAI 27) |
+| 함께 배포 | §5-20의 0번 조건이 맞은 뒤 현재 `cdk/`로 같은 두 스택을 배포한다. GPT 6.3 Astra 3채널이 함께 등록되고 §5-20의 확인도 한다 | 63 (Bedrock 24, CP 9, OpenAI 30) |
+
+아래 기댓값은 첫째 경로의 값이다. 함께 배포하면 1번 63, 2번 n 63과 `"openai": 30`, 3번 `74 active channels`, 4번 families 22와 models 63,
+references 25(`agreement_offer` 20), 6번 models 63과 examples 109, 7번 2,720셀로 읽는다.
+
+```bash
+REGION=ap-northeast-2
+CF_DOMAIN=$(aws cloudformation describe-stacks --region $REGION --stack-name BedrockMonitor-Edge \
+  --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDomain'].OutputValue" --output text)
+NEW='(opus|sonnet)-5-6'
+
+# 0. 배포 전 확인
+# 0-1. 추론 프로파일 네 개가 ACTIVE인지 (global.은 서울, us.는 us-east-1에서 호출한다)
+aws bedrock list-inference-profiles --region $REGION \
+  --query "inferenceProfileSummaries[?contains(inferenceProfileId, '5-6')].[inferenceProfileId,status]" --output text
+aws bedrock list-inference-profiles --region us-east-1 \
+  --query "inferenceProfileSummaries[?contains(inferenceProfileId, '5-6')].[inferenceProfileId,status]" --output text
+# 기댓값: 서울에 global.anthropic.claude-opus-5-6과 global.anthropic.claude-sonnet-5-6, us-east-1에 그 둘과 us. 두 개. 모두 ACTIVE.
+
+# 0-2. converse_stream 단건 호출이 200인지 (boto3가 설치된 Python, 호스트 IAM 자격. temperature는 보내지 않는다)
+python3 - <<'PY'
+import boto3
+from botocore.exceptions import ClientError
+
+for region, model in (("ap-northeast-2", "global.anthropic.claude-opus-5-6"), ("ap-northeast-2", "global.anthropic.claude-sonnet-5-6"),
+                      ("us-east-1", "us.anthropic.claude-opus-5-6"), ("us-east-1", "us.anthropic.claude-sonnet-5-6")):
+    rt = boto3.client("bedrock-runtime", region_name=region)
+    try:
+        r = rt.converse_stream(modelId=model, inferenceConfig={"maxTokens": 64},
+                               messages=[{"role": "user", "content": [{"text": "Reply with the single word: pong"}]}])
+        text = "".join(e["contentBlockDelta"]["delta"].get("text", "") for e in r["stream"] if "contentBlockDelta" in e)
+        print(model, 200, repr(text[:40]))
+    except ClientError as exc:
+        print(model, exc.response["ResponseMetadata"]["HTTPStatusCode"], exc.response["Error"]["Message"][:160])
+PY
+# 기댓값: 네 줄 모두 200. 2026-12-21에는 모두 200이었고 첫 토큰까지 0.91초에서 1.27초였다(각 한 번 호출한 값).
+#   200이 아닌 채널이 있으면 배포하지 않는다. 그 채널은 회차마다 오류 행만 남긴다.
+
+# 0-3. backend 이미지를 빌드한 뒤 ECR에 push하기 전에 이미지 안에서 전체 pytest를 실행한다(Python 3.11).
+#   캐시 없는 빌드는 그날의 최신 SDK를 설치한다. 2026-12-19에는 anthropic SDK의 오류 문자열 변경을 이 단계에서 찾았다
+#   (docs/reviews/2026-12-19-v248-deployment.md). 개발 호스트의 2,057건 통과는 Python 3.12와 호스트에 설치된 SDK의 결과다.
+
+# 0-4. GPT 6.3 Astra를 대기하는 동안은 v2.46.1의 cdk/(커밋 0592668)에서 diff와 deploy를 실행한다(§5-21).
+#   $ACCOUNT, $TAG, $BE_DIGEST, $FE_DIGEST는 §2-(b)와 §2-(c)의 값이다.
+BE_URI="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/bedrock-monitor-backend-v2:$TAG@$BE_DIGEST"
+FE_URI="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/bedrock-monitor-frontend:$TAG@$FE_DIGEST"
+npx cdk diff --exclusively BedrockMonitor-AppServices BedrockMonitor-Scheduler --no-change-set \
+  -c backendImage="$BE_URI" -c frontendImage="$FE_URI"
+# 기댓값: task def 9개의 Image 줄만 바뀐다. env나 IAM 변경이 보이면 cdk/가 0592668의 것이 아니다.
+npx cdk deploy --exclusively BedrockMonitor-AppServices BedrockMonitor-Scheduler --require-approval never \
+  -c backendImage="$BE_URI" -c frontendImage="$FE_URI"
+
+# --- 여기부터는 이미지를 배포한 다음에 본다 ---
+
+# 1. 카탈로그
+curl -s "https://$CF_DOMAIN/api/auto-probe/status" | jq '{expected_model_count, channel_intervals}'
+curl -s "https://$CF_DOMAIN/api/models" | jq --arg re "$NEW" '[length, ([.[] | select(.id | test($re))] | length)]'
+# 기댓값: expected_model_count 60, channel_intervals {"anthropic": 300}, [60, 6]. 결정 시점의 운영은 54, [54, 0]이었다.
+#   [58, 4]이면 Claude Platform on AWS 탐색이 두 id를 등록하지 못한 것이다(/v1/models 응답과 backend 기동 로그를 본다).
+
+# 2. 다음 AutoProber 회차(5분) 뒤. Scheduler 스택을 갱신한 직후 회차는 빠질 수 있으니 그다음 회차로 본다(§3 경고)
+curl -s "https://$CF_DOMAIN/api/auto-probe/latest" | jq --arg re "$NEW" '{n: length,
+  new: [.[] | select(.model_id | test($re)) | {model_id, model_name, status}],
+  groups: (group_by(.model_id | split(":")[0] | if . == "anthropic" or . == "openai" then . else "bedrock" end)
+    | map({(.[0].model_id | split(":")[0] | if . == "anthropic" or . == "openai" then . else "bedrock" end): length}) | add)}'
+# 기댓값: n 60, new 6행 모두 status "success", groups {"anthropic": 9, "bedrock": 24, "openai": 27}
+#   global.anthropic.claude-opus-5-6     "Bedrock Claude Opus 5.6 (Global)"
+#   us.anthropic.claude-opus-5-6         "Bedrock Claude Opus 5.6 (US)"
+#   anthropic:claude-opus-5-6            "Anthropic Claude Opus 5.6 (US)"
+#   global.anthropic.claude-sonnet-5-6   "Bedrock Claude Sonnet 5.6 (Global)"
+#   us.anthropic.claude-sonnet-5-6       "Bedrock Claude Sonnet 5.6 (US)"
+#   anthropic:claude-sonnet-5-6          "Anthropic Claude Sonnet 5.6 (US)"
+#   5.6 id가 5.5나 5 라벨로 등록되면 안 된다(substring 순서, prober._ANTHROPIC_TARGETS).
+#   bedrock 24 = Global 10 + US 11 + 서울 in-region 3. 추론과 코드 생성 워크로드 회차에는 본문 없이 끝난 성공 행이 있을 수 있다(v2.48.1).
+
+# 3. 단가. 기동 seed 6행을 다음 PricingSync(12시간 주기, 또는 §5-5의 2번 수동 1회)가 확인한다
+aws logs tail /ecs/pricingsync --since 15m --region $REGION | grep -E 'pricing_sync_runner:'
+# 기댓값: "pricing_sync_runner: 70 active channels"(60 + OpenAI 공식 가격 10), "ensure_seed inserted 0 rows"(backend 기동 seed가 먼저
+#   6행을 추가했다. PricingSync가 backend 기동보다 먼저 실행됐으면 6이다), pending=0, errors=0.
+#   오퍼는 Opus 5.6이 offer-c24yh67zxp4hm, Sonnet 5.6이 offer-fzx3gfvft66rs이고 둘 다 리전 접두가 없는 14개 항목이다(배치 4개는 읽지 않는다).
+
+# 4. /api/pricing. 60초 캐시가 있으니 런 뒤 1분 지나 확인한다
+curl -s "https://$CF_DOMAIN/api/pricing" | jq '{last_sync: .last_sync.status, pending_review,
+  families: (.families | length), models: (.models | length), references: (.references | length),
+  kinds: ([.references[].kind] | group_by(.) | map({(.[0]): length}) | add), order: [.families[0:8][].family],
+  new: [.families[] | select(.family_key == "claude-opus-5-6" or .family_key == "claude-sonnet-5-6")
+    | {family, cp: (.tiers.cp | {input, output, cache_read}),
+       global: (.tiers.global | {input, output, cache_read, cache_write, cache_write_1h}),
+       us: (.tiers.us | {input, output, cache_read, cache_write, cache_write_1h})}],
+  new_channels: ([.changes.items[] | select(.kind == "channel")] | length)}'
+# 기댓값: last_sync "completed", pending_review 0, families 21, models 60, references 24,
+#   kinds {"agreement_offer": 19, "anthropic_doc": 1, "openai_doc": 1, "price_list": 3},
+#   order ["Claude Fable 5.2", "Claude Fable 5.1", "Claude Opus 5.6", "Claude Opus 5.5", "Claude Opus 5",
+#          "Claude Sonnet 5.6", "Claude Sonnet 5.5", "Claude Sonnet 5"],
+#   Claude Opus 5.6   cp {4, 20, 0.2},  global {4, 20, 0.2, 5, 8},    us {4.4, 22, 0.22, 5.5, 8.8}
+#   Claude Sonnet 5.6 cp {2, 10, 0.1},  global {2, 10, 0.1, 2.5, 4},  us {2.2, 11, 0.11, 2.75, 4.4}
+#   new_channels 6(배포 뒤 첫 비교에 한 번만 나온다). 결정 시점의 운영은 families 19, models 54, references 22였다.
+
+# 5. FeaturesVerify. 다음 스케줄 런(17:30 UTC) 또는 §5-1과 같은 run-task 수동 1회 뒤. 수동 런은 Claude Platform on AWS 사용량을 쓴다
+curl -s "https://$CF_DOMAIN/api/features/latest" | jq '{cv: .run.catalog_version, n: (.results | length), totals: .run.totals,
+  per_model: ([.results[] | select(.model_key == "opus-5-6" or .model_key == "sonnet-5-6")] | group_by(.model_key)
+    | map({(.[0].model_key): (group_by(.status) | map({(.[0].status): length}) | add)}) | add),
+  mantle: ([.results[] | select((.model_key == "opus-5-6" or .model_key == "sonnet-5-6") and .surface == "mantle") | .status] | unique),
+  inconclusive: [.results[] | select((.model_key == "opus-5-6" or .model_key == "sonnet-5-6") and .status == "inconclusive")
+    | "\(.model_key) \(.feature) \(.surface)"],
+  catalog_changes: ([.changes[] | select(.kind == "catalog")] | length)}'
+# 기댓값: cv "2026-12-21", n 1755(프로브 1,308 + 사전판정 447),
+#   per_model 두 모델 모두 {"inconclusive": 2, "not_applicable": 62, "skipped": 3, "supported": 99, "unsupported": 29}(195셀),
+#   mantle ["not_applicable"], inconclusive 4건(두 모델의 effort와 extended_thinking, surface는 bedrock_converse),
+#   첫 런의 changes에 두 모델의 390셀이 한 번 나온다(직전 런에 없던 셀이라 정상이다).
+#   inconclusive 4건은 Converse가 모델 쪽 거부 사유를 적지 않아서다("The model returned the following errors: The provided request is
+#   not valid", ADR-045). 이 4건이 broken이나 unsupported로 나오면 Converse 문구가 바뀐 것이니 셀의 증거를 본다.
+#   결정 시점의 운영 런 112는 cv "2026-11-10", 1,365셀, inconclusive 1이었다.
+
+# 6. ExplorerVerify. 다음 스케줄 런(18:00 UTC) 또는 §5-12의 2번 수동 1회 뒤
+curl -s "https://$CF_DOMAIN/api/explorer/latest" | jq --arg re "$NEW" '{models: (.models | length),
+  examples: ([.models[].examples[]] | length),
+  new: [.models | to_entries[] | select(.key | test($re)) | {m: .key, r: [.value.examples[] | .result.status]}]}'
+# 기댓값: models 60, examples 106, new 6채널. Bedrock 4채널은 ["passed","passed","passed"], Claude Platform on AWS 2채널은 ["passed"].
+#   2026-12-21 개발 호스트 스모크에서 14건 모두 통과했다. 결정 시점의 운영은 models 54, examples 92였다.
+
+# 7. ParityRun. 다음 12시간 런 뒤
+curl -s "https://$CF_DOMAIN/api/parity/latest" | jq --arg re "$NEW" '{run: .run.id, n: (.results | length),
+  new: ([.results[] | select(.model_id | test($re))] | group_by(.model_id)
+    | map({(.[0].model_id): (group_by(.status) | map({(.[0].status): length}) | add)}) | add)}'
+# 기댓값: n 2600(프로브 1,627). 새 6채널은 280셀이다(Bedrock 채널마다 60셀, Claude Platform on AWS 채널마다 20셀).
+#   2026-12-21 스모크의 합계는 supported 105, unsupported 103, skipped 72, broken 0이었다.
+#   Opus 5.6 Bedrock 두 채널의 messages_mantle 10셀씩은 unsupported다(Mantle이 404, Opus 5.5는 같은 셀이 supported). 장애가 아니다.
+#   결정 시점의 운영 런 342는 2,320셀이었다.
+```
+
+- 화면 확인(Playwright, KO/EN, 390px): 대시보드 카드 60장, Claude Opus 5.6 묶음이 Opus 5.5 앞, Claude Sonnet 5.6 묶음이 Sonnet 5.5 앞.
+  추세 차트의 새 선 6개(Opus 5.6: Global `#f8a000` 실선, US `#f8e0d8` 파선, Claude Platform on AWS `#c05000` 점선. Sonnet 5.6: Global
+  `#c8c8f8` 실선, US `#f808f8` 파선, Claude Platform on AWS `#901898` 점선)와 기본 선택 선 22개. `/pricing` Claude 표의 두 행,
+  `/claude-features` 모델 칩 9개와 두 모델의 Mantle 열 사유(404, 2026-12-21), `/models`의 새 카드 6장, `/prompts` 최적화 대상 21개
+  (각 모델의 Global과 US), Comparison Lab의 새 모델 배지. `/gpt-on-aws`는 v2.48.0과 같다.
+- 호출이 는다. AutoProber 한 사이클에 6회, Claude Platform on AWS는 시간당 84회에서 108회(9채널 × 12)다. FeaturesVerify는 하루 390셀,
+  ParityRun은 12시간마다 프로브 208셀, ExplorerVerify는 하루 14건이 는다. Claude Platform on AWS의 월간 사용량 상한에 다시 걸리면
+  `ANTHROPIC_CP_PROBE_INTERVAL_S=600`으로 주기를 늘린다(§5-2). `/claude-features`에서 두 모델을 빼려면 `claude_features.catalog.MODELS`의
+  두 항목을 지우고 `CATALOG_VERSION`을 되돌린다(ADR-045 결정 6).
+- 오등록 확인(선택): `SELECT DISTINCT model_id, model_name FROM probe_results WHERE model_id LIKE 'anthropic:claude-%-5-6'`의 두 id가 각자
+  자기 라벨이면 정상이다.
+- 롤백은 배포 직전 이미지 digest를 다시 배포하는 것이다. 결정 시점의 운영은 backend `v64a9bee`(작업 정의 `:104`), frontend `v47c4256`(`:110`)이고
+  v2.46.1의 `cdk/`로 배포한다(`rollback.md` "배포 전 롤백 포인트 기록"대로 배포 직전에 digest를 다시 적는다). 되돌리면 6채널은 등록되지 않고
+  저장된 행과 `price_history` 행은 남는다. 다음 FeaturesVerify 런은 7모델 1,365셀로 돌아간다.
+
 ## 6. 후속 배포 (코드만 변경 시)
 
 ⚠️ **신규 env가 추가된 릴리스(예: v2.20.0 `OPENAI_GLOBAL_BASE_URL`, v2.25.0 `OPENAI_US_BASE_URL` + `BEDROCK_OPENAI_GPT_6_ASTRA_MODEL_ID`, v2.27.0 `BEDROCK_OPENAI_GPT_6_{SOL,LUNA}_MODEL_ID`, v2.32.0 `BEDROCK_OPENAI_GPT_61_SOL_MODEL_ID`, v2.38.0 `BEDROCK_OPENAI_GPT_61_TERRA_MODEL_ID`, v2.44.0 `BEDROCK_OPENAI_GPT_62_ASTRA_MODEL_ID`와 `BEDROCK_OPENAI_GPT_62_SOL_MODEL_ID`, v2.45.0에 되살린 `BEDROCK_OPENAI_GPT_56_{SOL,TERRA,LUNA}_MODEL_ID`, v2.46.1의 secret `ERGO_AWS_ACCESS_KEY_ID`와 `ERGO_AWS_SECRET_ACCESS_KEY` — SSM 파라미터를 먼저 만든다, §4-0.7, v2.47.0 `BEDROCK_OPENAI_GPT_63_ASTRA_MODEL_ID` — 할당량 조건이 맞은 뒤에만 배포한다, §5-20. v2.48.0은 새 env가 없지만 v2.47.0 위에 있어 현재 `cdk/`로 CDK를 배포하면 이 env도 함께 설정된다. 2026-12-19에는 v2.46.1의 `cdk/`로 배포해 설정하지 않았다, §5-21)에는 이미지-only

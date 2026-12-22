@@ -97,6 +97,24 @@ v2.46.1은 GPT 6.3 Astra 3채널을 등록하지 않아 프로브와 벤치가 �
 할당량이 없는 상태로 배포해 세 채널이 429 오류 행만 남기는 경우에도 이 항목으로 되돌린다(`troubleshooting.md` "GPT 6.3 Astra 세 채널 429: 할당량 0").
 데이터를 지울 필요는 없다. 다시 v2.47.0 이상으로 올리면 그대로 이어진다.
 
+**v2.49.0을 되돌릴 때 (예상, v2.49.0은 2026-12-21 기준으로 배포하지 않았다)**. v2.49.0은 Claude Opus 5.6과 Claude Sonnet 5.6의 여섯 채널
+(`global.anthropic.claude-opus-5-6`, `us.anthropic.claude-opus-5-6`, `anthropic:claude-opus-5-6`, `global.anthropic.claude-sonnet-5-6`,
+`us.anthropic.claude-sonnet-5-6`, `anthropic:claude-sonnet-5-6`)을 더한 릴리스이고 CDK env, IAM, DB 스키마를 바꾸지 않았다(`deploy.md` §5-23).
+그래서 되돌릴 때는 배포 직전의 backend, frontend 이미지 digest를 다시 배포한다. 직전 태그와 digest는 배포하기 전에 아래
+"배포 전 롤백 포인트 기록"대로 적어 둔다. `cdk/`는 v2.49.0을 배포할 때 쓴 것을 그대로 쓴다. GPT 6.3 Astra env 없이 배포했다면
+v2.46.1의 `cdk/`(커밋 `0592668`)다. DB는 그대로 둔다.
+직전 이미지는 여섯 채널을 등록하지 않으므로 그 프로브가 멈추고 채널이 `/api/models`에 나오지 않는다. 2026-12-21 현재 운영 이미지
+(backend v2.48.0, frontend v2.48.1)로 되돌리면 활성 채널은 54개로 돌아가고, 패리티 런, 모델 탐색 예제 검증,
+Claude API Features(대표 7모델, 1,365셀)는 다음 런부터 두 모델 없이 실행된다. 여섯 채널의 `probe_results` 행과 `price_history` 행은 DB에 남는다. 아래는 위 롤백 항목들과 같은 동작에서 추정한 것이고
+해 보지는 않았다. v2.48.0의 기본 숨김 패턴은 Claude Opus 5.6, Claude Sonnet 5.6 라벨에 해당하지 않으므로 그 사이 쌓인 행은 조회 창이
+지날 때까지 대시보드와 `/reliability`(7일), `/cost`(30일)에 남는다. v2.48.x의 `FAMILY_ORDER`에는 두 패밀리가 없고 패밀리 매칭이
+substring 방식이라 `Claude Opus 5.6` 라벨은 `Claude Opus 5` 항목에, `Claude Sonnet 5.6` 라벨은 `Claude Sonnet 5` 항목에 해당한다.
+그 행이 화면에서 어느 묶음에 놓이는지는 확인하지 않았다. 추세 차트의 `FAMILY_FALLBACK`도 substring 방식이라 두 패밀리의 선은
+회색이 아니고 `Opus 5`와 `Sonnet 5`의 대체 색(`#f43f5e`, `#4f46e5`)으로 표시된다.
+v2.48.0의 `price_identity`는 여섯 채널을 분류하지 않으므로 `/api/pricing`에 나오지 않고 다음 PricingSync의 변경 목록에 채널 제외 6건이
+한 번 나온다. `/api/features/latest`는 카탈로그에 없는 두 모델의 셀을 빼고 돌려준다(v2.42.0). 데이터를 지울 필요는 없다.
+다시 v2.49.0 이상으로 올리면 그대로 이어진다.
+
 **v2.48.1을 되돌릴 때 (v2.48.1은 2026-12-19에 배포했다. 롤백은 해 보지 않았다)**. v2.48.1은 추이 그래프의 표시만 바꾼 릴리스이고
 frontend 이미지만 배포했다(`deploy.md` §5-22). backend, 예약 태스크, CDK env, IAM, DB는 바뀌지 않았다. 되돌릴 때는 배포 직전의 frontend
 이미지 `v64a9bee`(`sha256:5c52cc1d…8758d`, task def `:109`. 전체 digest는 ECR의 `v64a9bee` 태그에서 확인한다)를 §5-22의 명령으로 다시 배포한다.
