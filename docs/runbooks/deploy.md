@@ -1911,9 +1911,9 @@ aws ecs describe-services --cluster bedrock-monitor --services backend frontend 
 
 ### 5-23. v2.49.0 배포 경로와 확인 (Claude Opus 5.6, Claude Sonnet 5.6)
 
-**배포하지 않았다(2026-12-21 기준).** 브랜치 `feat/claude-sonnet-opus-5-6`에서 만들었고 v2.48.1 브랜치 위에 있다. 아래 기댓값은 코드와 테스트,
-그리고 2026-12-21에 개발 호스트에서 실행한 스모크(운영 DB에 쓰지 않았다)에서 읽은 값이다. 운영에서 확인한 값은 "결정 시점의 운영"으로 따로 적었다.
-배포한 뒤에는 이 문단과 문서의 미배포 문구를 고친다.
+**2026-12-22에 첫째 경로로 배포했다(UTC 02:16:30부터 02:20:00까지, 이미지 `v882cb10`).** 병합 전 브랜치 `feat/claude-sonnet-opus-5-6`에서 배포했다.
+아래 1, 2, 3, 4, 6번은 운영 결과가 기댓값과 같았다. 5번(FeaturesVerify)과 7번(ParityRun)은 배포 기록을 쓸 때 새 리비전의 런이 아직 없었다.
+기댓값은 코드와 테스트, 2026-12-21의 개발 호스트 스모크에서 읽은 값이다. 배포 기록은 `docs/reviews/2026-12-22-v249-deployment.md`에 있다.
 
 **v2.49.0의 변경**: 채널 6개를 더한다(ADR-045). `global.anthropic.claude-opus-5-6`, `us.anthropic.claude-opus-5-6`, `anthropic:claude-opus-5-6`,
 `global.anthropic.claude-sonnet-5-6`, `us.anthropic.claude-sonnet-5-6`, `anthropic:claude-sonnet-5-6`이다. 새 env가 없고 IAM도 바뀌지 않는다

@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-12-21
-- **Related**: ADR-026 (Claude API 기능 검증 매트릭스), ADR-028 (Claude Opus 5.5), ADR-030 (단가 자동 동기화), ADR-031 (Sonnet 5.5, 서울 In-Region 채널), ADR-035 (모델 탐색 일일 검증 런), ADR-036 (Claude Fable 5.2), ADR-043 (GPT 6.3 Astra, env 미배포), ADR-044 (Opus 5.5 서울 In-Region), v2.49.0(미배포)
+- **Related**: ADR-026 (Claude API 기능 검증 매트릭스), ADR-028 (Claude Opus 5.5), ADR-030 (단가 자동 동기화), ADR-031 (Sonnet 5.5, 서울 In-Region 채널), ADR-035 (모델 탐색 일일 검증 런), ADR-036 (Claude Fable 5.2), ADR-043 (GPT 6.3 Astra, env 미배포), ADR-044 (Opus 5.5 서울 In-Region), v2.49.0(2026-12-22 배포)
 
 ## Context
 

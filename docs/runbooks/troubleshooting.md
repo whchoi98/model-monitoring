@@ -739,7 +739,7 @@ IAM 거부 문구에는 호출자의 ARN(전용 키 계정)이 들어 있다. �
 **배경**: v2.47.0은 GPT 6.3 Astra 3채널을 더한다(`openai:global:global.openai.gpt-6.3-astra`, `openai:us:us.openai.gpt-6.3-astra`,
 `openai:us-east-1:openai.gpt-6.3-astra`). 2026-12-11, 2026-12-12, 2026-12-18, 2026-12-21 확인에서 세 채널이 모두 HTTP 429였다. 원인은 이 계정에 적용된
 교차 리전 할당량 두 개가 0 TPM인 것이다(US 채널은 us-east-1, Global 채널은 서울의 항목). Mantle us-east-1 채널은 적용값이 0이 아닌데도 429였고 그 원인은 확인하지 못했다.
-그래서 GPT 6.3 Astra env는 아직 배포하지 않았고 운영은 v2.48.0, 54채널이다(`deploy.md` §5-20, §5-21). v2.47.0 코드는 운영 이미지에
+그래서 GPT 6.3 Astra env는 아직 배포하지 않았고 운영은 v2.49.0, 60채널이다(`deploy.md` §5-20, §5-21). v2.47.0 코드는 운영 이미지에
 있지만 env가 없어 세 채널이 등록되지 않는다. 사용자가 2026-12-18에 GPT 6.3 Astra 배포를 대기하기로 했다.
 
 이 절은 할당량이 생기기 전에 배포했거나 배포한 뒤에 세 채널이 429로 바뀌었을 때 본다. 아래 증상 가운데 프로브와 벤치의 동작은
@@ -806,7 +806,7 @@ aws service-quotas list-requested-service-quota-change-history-by-quota --servic
 ## Claude Opus 5.6, Claude Sonnet 5.6: `inconclusive` 셀 4개, Mantle 측정 불가, 400 두 가지 (v2.49.0, ADR-045)
 
 **배경**: v2.49.0은 Claude Opus 5.6과 Claude Sonnet 5.6을 여섯 채널(모델마다 Bedrock Global, Bedrock US, Claude Platform on AWS)로 더한다.
-2026-12-21 기준으로 배포하지 않았다(`deploy.md` §5-23). 아래 원인은 2026-12-21의 직접 호출과 스모크 런에서 확인한 것이고, 증상은 배포한 뒤에 본다.
+2026-12-22에 배포했다(`deploy.md` §5-23). 아래 원인은 2026-12-21의 직접 호출과 스모크 런에서 확인한 것이다.
 
 | 증상 | 원인 | 조치 |
 |------|------|------|
