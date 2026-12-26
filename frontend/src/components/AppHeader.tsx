@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { APP_VERSION } from "@/lib/version";
+import { isAdmin } from "@/lib/admin";
+import { useAuth } from "@/lib/auth-context";
 import { useT, useLang } from "@/lib/i18n-context";
 import type { AuthUser } from "@/lib/types";
 import ThemeToggle from "./ThemeToggle";
@@ -22,6 +24,7 @@ export interface NavItem {
 export function useNavItems(currentKey: string): NavItem[] {
   const t = useT();
   const { lang } = useLang();
+  const { user } = useAuth();
   const L = (en: string, ko: string) => lang === "en" ? en : ko;
   const items: NavItem[] = [
     { key: "dashboard", label: t.dashboardTab, href: "/", group: "monitor" },
@@ -37,6 +40,7 @@ export function useNavItems(currentKey: string): NavItem[] {
     { key: "analysis", label: L("Analysis", "분석"), href: "/analysis", group: "analysis" },
     { key: "manual", label: t.manualProbeTab, href: "/?view=manual", group: "run" },
     { key: "prompts", label: L("Prompts", "프롬프트"), href: "/prompts", group: "run" },
+    ...(isAdmin(user) ? [{ key: "admin", label: L("Users", "사용자 관리"), href: "/admin", group: "run" as const }] : []),
   ];
   return items.map((item) => ({ ...item, active: item.key === currentKey }));
 }

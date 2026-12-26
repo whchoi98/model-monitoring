@@ -445,12 +445,17 @@ body { line-height: 1.6; text-rendering: optimizeLegibility; }
   }
   .primary-navigation-entries { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
   [data-nav-group="monitor"] .primary-navigation-entries, [data-nav-group="run"] .primary-navigation-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The administrator has a third entry in this group; it must not add a row to the header. */
+  [data-nav-group="run"] .primary-navigation-entries:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mobile-navigation-entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .mobile-navigation-entries .navigation-link { justify-content: flex-start; text-align: left; min-height: 44px; padding: 10px 12px; background: var(--workspace-muted); }
   .mobile-navigation-entries .navigation-link-active { background: rgb(37 99 235 / .11); }
   @media (max-width: 1399px) {
     .primary-navigation-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
     [data-nav-group="monitor"] .primary-navigation-entries, [data-nav-group="run"] .primary-navigation-entries { grid-template-columns: minmax(0, 1fr); }
+    [data-nav-group="run"] .primary-navigation-entries:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Two columns need a wider last group, or "Manual Probe" breaks into two lines. */
+    .primary-navigation-groups:has([data-nav-group="run"] .navigation-link:nth-child(3)) { grid-template-columns: 1.1fr 2.7fr 1.8fr 2fr; }
   }
   .floating-window {
     position: fixed; inset: 0; margin: auto; width: min(880px, calc(100vw - 32px)); height: min(760px, calc(100dvh - 32px));

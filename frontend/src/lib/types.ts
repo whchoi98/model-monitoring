@@ -109,6 +109,14 @@ export interface AuthUser {
   username: string;
 }
 
+/** GET /api/admin/users row. `approved` is 1 after approval. */
+export interface AdminUser {
+  id: number;
+  username: string;
+  approved: number;
+  created_at: string | null;
+}
+
 export interface TrendPoint {
   model_id: string;
   model_name: string;

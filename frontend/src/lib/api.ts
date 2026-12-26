@@ -6,6 +6,7 @@ import {
   ProbeConfig,
   AutoProbeStatus,
   TrendPoint,
+  AdminUser,
   AuthUser,
   ChatStreamEvents,
   Insight,
@@ -77,29 +78,33 @@ async function authenticatedFetch(url: string, init: RequestInit): Promise<Respo
 // --- Auth API ---
 
 export async function login(username: string, password: string): Promise<{ access_token: string; username: string }> {
-  const res = await fetch(`${BASE}/api/auth/login`, {
+  return fetchJson(`${BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password }),
   });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.detail || "로그인 실패");
-  }
-  return res.json();
 }
 
 export async function register(username: string, password: string): Promise<AuthUser> {
-  const res = await fetch(`${BASE}/api/auth/register`, {
+  return fetchJson(`${BASE}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password }),
   });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.detail || "회원가입 실패");
-  }
-  return res.json();
+}
+
+// --- Admin API (the administrator account only) ---
+
+export async function fetchAdminUsers(signal?: AbortSignal): Promise<AdminUser[]> {
+  return (await authenticatedJson<{ users: AdminUser[] }>(`${BASE}/api/admin/users`, { signal })).users;
+}
+
+export async function approveUser(username: string): Promise<void> {
+  await authenticatedJson(`${BASE}/api/admin/users/${encodeURIComponent(username)}/approve`, { method: "POST" });
+}
+
+export async function deleteUser(username: string): Promise<void> {
+  await authenticatedJson(`${BASE}/api/admin/users/${encodeURIComponent(username)}`, { method: "DELETE" });
 }
 
 export async function fetchMe(signal?: AbortSignal): Promise<AuthUser> {

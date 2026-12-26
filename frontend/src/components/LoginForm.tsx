@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useT } from "@/lib/i18n-context";
 import { login, register, setToken } from "@/lib/api";
+import { ApiError } from "@/lib/http";
 
 interface Props {
   onLoginSuccess: (username: string) => void;
@@ -10,6 +11,7 @@ interface Props {
 
 export default function LoginForm({ onLoginSuccess }: Props) {
   const t = useT();
+  const minPassword = 8; // New accounts only (RegisterRequest); accounts made before the rule keep shorter passwords.
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -35,12 +37,14 @@ export default function LoginForm({ onLoginSuccess }: Props) {
         setPassword("");
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "";
-      // Detect pending approval error from backend
-      if (msg.includes("승인 대기") || msg.includes("승인")) {
-        setError(t.pendingApproval);
+      const status = err instanceof ApiError ? err.status : null;
+      if (mode === "login") {
+        // 422 is a password below the API's own minimum, so it cannot be the right one either.
+        setError(status === 401 || status === 422 ? t.loginError
+          : status === 403 ? t.pendingApproval
+            : status === 429 ? t.tooManyLogins : t.loginUnavailable);
       } else {
-        setError(msg || (mode === "login" ? t.loginError : t.registerError));
+        setError(status === 409 ? t.registerExists : status === 429 ? t.tooManySignups : t.registerError);
       }
     } finally {
       setLoading(false);
@@ -66,7 +70,7 @@ export default function LoginForm({ onLoginSuccess }: Props) {
 
           {/* Messages */}
           {error && (
-            <div className="mb-4 p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-400">
+            <div role="alert" className="mb-4 p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-400">
               {error}
             </div>
           )}
@@ -85,7 +89,7 @@ export default function LoginForm({ onLoginSuccess }: Props) {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-gray-400 mb-1.5">
-                {mode === "register" ? "이메일 (아이디)" : t.username}
+                {mode === "register" ? t.registerEmail : t.username}
               </label>
               <input
                 type={mode === "register" ? "email" : "text"}
@@ -99,7 +103,7 @@ export default function LoginForm({ onLoginSuccess }: Props) {
               />
               {mode === "register" && (
                 <p className="mt-1 text-xs text-gray-500">
-                  관리자 승인 알림 발송을 위해 이메일 형식으로 입력하세요.
+                  {t.registerEmailHint}
                 </p>
               )}
             </div>
@@ -110,11 +114,14 @@ export default function LoginForm({ onLoginSuccess }: Props) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={4}
+                minLength={mode === "register" ? minPassword : undefined}
                 className="ui-input w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                 placeholder="••••••••"
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
               />
+              {mode === "register" && (
+                <p className="mt-1 text-xs text-gray-500">{t.registerPasswordHint(minPassword)}</p>
+              )}
             </div>
             <button
               type="submit"

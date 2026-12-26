@@ -252,6 +252,13 @@ export interface Translations {
   registerButton: string;
   logout: string;
   loginError: string;
+  loginUnavailable: string;
+  tooManyLogins: string;
+  tooManySignups: string;
+  registerEmail: string;
+  registerEmailHint: string;
+  registerPasswordHint: (min: number) => string;
+  registerExists: string;
   registerError: string;
   registerSuccess: string;
   pendingApproval: string;
@@ -474,6 +481,13 @@ export const ko: Translations = {
   registerButton: "회원가입",
   logout: "로그아웃",
   loginError: "아이디 또는 비밀번호가 올바르지 않습니다",
+  loginUnavailable: "지금은 로그인할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+  tooManyLogins: "로그인 시도가 많아 잠시 막았습니다. 15분 뒤에 다시 시도해 주세요.",
+  tooManySignups: "가입 시도가 많아 잠시 막았습니다. 1시간 뒤에 다시 시도해 주세요.",
+  registerEmail: "이메일(아이디)",
+  registerEmailHint: "이메일 주소를 아이디로 씁니다.",
+  registerPasswordHint: (min) => `${min}자 이상 입력하세요.`,
+  registerExists: "이미 가입한 이메일입니다.",
   registerError: "회원가입에 실패했습니다",
   registerSuccess: "회원가입이 완료되었습니다. 관리자 승인 후 로그인할 수 있습니다.",
   pendingApproval: "계정 승인 대기 중입니다. 관리자 승인 후 이용 가능합니다.",
@@ -720,6 +734,13 @@ export const en: Translations = {
   registerButton: "Register",
   logout: "Logout",
   loginError: "Invalid username or password",
+  loginUnavailable: "Unable to log in right now. Try again in a moment.",
+  tooManyLogins: "Too many login attempts. Try again in 15 minutes.",
+  tooManySignups: "Too many sign-up attempts. Try again in an hour.",
+  registerEmail: "Email (username)",
+  registerEmailHint: "Your email address is your username.",
+  registerPasswordHint: (min) => `Use at least ${min} characters.`,
+  registerExists: "This email is already registered.",
   registerError: "Registration failed",
   registerSuccess: "Registration complete. You can log in after admin approval.",
   pendingApproval: "Account pending approval. Please wait for admin approval.",
