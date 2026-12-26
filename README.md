@@ -1,7 +1,7 @@
 # Amazon Bedrock LLM Monitor
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-[![Version](https://img.shields.io/badge/version-2.49.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.50.0-blue.svg)](CHANGELOG.md)
 [![Build](https://img.shields.io/badge/build-CDK%20%7C%20Docker-success)](docs/runbooks/deploy.md)
 <a href="#english"><img src="https://img.shields.io/badge/lang-English-blue.svg" alt="English"></a>
 <a href="#korean"><img src="https://img.shields.io/badge/lang-한국어-red.svg" alt="Korean"></a>
@@ -279,7 +279,7 @@ A service worker is deliberately **not** used: offline caching would show stale 
 | `JWT_SECRET_KEY` | JWT signing key (32+ characters; placeholders rejected) | (required, from SSM) |
 | `SEED_ADMIN_USERNAME` | Initial admin username for first-boot seeding | `admin` |
 | `SEED_ADMIN_PASSWORD` | Initial admin password (8+ characters) | (required, from SSM) |
-| `PUBLIC_BASE_URL` | Public base URL used in approval-email links. CDK does not inject it, so set it to your CloudFront domain | (hard-coded fallback in `backend/auth.py`) |
+| `PUBLIC_BASE_URL` | Public base URL used in approval-email links. CDK does not inject it; without it the first `PRESENCE_ALLOWED_ORIGINS` entry is used | (none) |
 | `DATABASE_URL` | PostgreSQL connection string (built from injected env in CDK) | (CDK-injected) |
 | `ANTHROPIC_API_KEY` | Anthropic CP on AWS envelope key (AEAAQ…) | (required, from SSM) |
 | `ANTHROPIC_WORKSPACE_ID` | Anthropic CP workspace ID header | (required, from SSM) |
@@ -329,7 +329,7 @@ model-monitoring/
 │   ├── architecture.md           # full system design
 │   ├── api-reference.md          # endpoint reference
 │   ├── onboarding.md             # onboarding guide: local setup, key concepts, common tasks
-│   ├── decisions/                # ADR-001 through ADR-045
+│   ├── decisions/                # ADR-001 through ADR-046
 │   ├── images/                   # README screenshots (ui/*-en.png, ui/*-ko.png), architecture diagram and infographic (architecture/)
 │   └── runbooks/                 # deploy, rollback, troubleshooting
 ├── scripts/readme-art/           # generators for the README architecture diagram and infographic (build.sh)
@@ -687,7 +687,7 @@ curl -N -H "Authorization: Bearer $TOKEN" \
 | `JWT_SECRET_KEY` | JWT 서명 키 (32자 이상; placeholder 거부) | (필수, SSM 주입) |
 | `SEED_ADMIN_USERNAME` | 최초 부팅 시 시드되는 관리자 username | `admin` |
 | `SEED_ADMIN_PASSWORD` | 초기 관리자 비밀번호 (8자 이상) | (필수, SSM 주입) |
-| `PUBLIC_BASE_URL` | 승인 이메일 링크 기준 URL. CDK가 주입하지 않으므로 자기 CloudFront 도메인으로 설정합니다 | (`backend/auth.py`에 하드코딩된 fallback) |
+| `PUBLIC_BASE_URL` | 승인 이메일 링크 기준 URL. CDK가 주입하지 않으며, 없으면 `PRESENCE_ALLOWED_ORIGINS`의 첫 주소를 씁니다 | (없음) |
 | `DATABASE_URL` | PostgreSQL 접속 문자열 (CDK에서 환경변수로 조립) | (CDK 주입) |
 | `ANTHROPIC_API_KEY` | Anthropic CP on AWS envelope key (AEAAQ…) | (필수, SSM 주입) |
 | `ANTHROPIC_WORKSPACE_ID` | Anthropic CP workspace ID 헤더 | (필수, SSM 주입) |
@@ -737,7 +737,7 @@ model-monitoring/
 │   ├── architecture.md           # 전체 시스템 설계
 │   ├── api-reference.md          # 엔드포인트 레퍼런스
 │   ├── onboarding.md             # 온보딩 가이드: 로컬 환경 구성, 핵심 개념, 자주 하는 작업
-│   ├── decisions/                # ADR-001 ~ ADR-045
+│   ├── decisions/                # ADR-001 ~ ADR-046
 │   ├── images/                   # README 스크린샷 (ui/*-en.png, ui/*-ko.png), 아키텍처 구성도와 인포그래픽 (architecture/)
 │   └── runbooks/                 # 배포, 롤백, 트러블슈팅
 ├── scripts/readme-art/           # README 아키텍처 구성도와 인포그래픽 생성 스크립트 (build.sh)

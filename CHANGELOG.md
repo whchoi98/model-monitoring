@@ -7,6 +7,30 @@
 - 카테고리: `Added` / `Changed` / `Fixed` / `Removed` / `Security` / `Infra` / `Docs`
 - 매 commit 시 PR 또는 작업 종료 시 한 항목 추가.
 
+## v2.50.0 — 2026-12-26
+
+### Added
+- **`/admin` page** for the administrator: waiting accounts first, approve, and delete behind a confirmation. The approval email cannot be sent (SES has no verified identity), so approval needed `curl` until now. `GET /api/admin/users` also returns `created_at`.
+- **관리자 화면 `/admin`**: 승인 대기 계정을 먼저 보여 주고 승인과 삭제를 한다. 삭제는 확인 창을 거친다. SES에 verified identity가 없어 승인 메일이 가지 않으므로 지금까지는 `curl`로 승인해야 했다. `GET /api/admin/users`는 `created_at`도 돌려준다.
+
+### Changed
+- **Trends are aggregated in SQL**: `/api/auto-probe/trend` above 24 hours, `/api/cost/trend` and `/api/gptbench/trend`, and `/api/results/latest` reads the last 24 hours only. On a local PostgreSQL with 984,960 probe rows and 748,540 bench rows: 168 h dashboard trend 1.22 s → 0.37 s, 24 h 0.67 s → 0.16 s, 168 h bench trend 0.93 s → 0.36 s. Bodies are the same except `category` of an hourly bucket that mixes workloads, which no screen uses.
+- **추이 조회를 SQL에서 집계한다**: 24시간이 넘는 `/api/auto-probe/trend`, `/api/cost/trend`, `/api/gptbench/trend`이고 `/api/results/latest`는 최근 24시간만 읽는다. 프로브 984,960행과 벤치 748,540행을 넣은 로컬 PostgreSQL에서 대시보드 168시간 추이는 1.22초에서 0.37초, 24시간은 0.67초에서 0.16초, 벤치 168시간은 0.93초에서 0.36초가 됐다. 본문은 여러 워크로드가 섞인 시간별 묶음의 `category`를 빼면 같고, 그 값을 쓰는 화면은 없다.
+
+### Security
+- **Login and registration attempt limits**: 5 failed logins in 15 minutes per address and username, 20 per address, 5 registrations per hour per address and 30 new accounts in total; HTTP 429 with `Retry-After` past them. No limit is keyed on the username alone, so nobody can lock the administrator out. New passwords need 8 characters (4 before).
+- **로그인과 회원가입 시도 제한**: 로그인 실패는 주소와 아이디 조합마다 15분에 5회, 주소마다 20회이고 가입은 주소마다 1시간에 5회, 전체는 새 계정 30개다. 넘으면 HTTP 429와 `Retry-After`를 돌려준다. 아이디만으로 세는 상한은 없어 다른 사람이 관리자를 잠글 수 없다. 새 비밀번호는 8자부터 받는다(전에는 4자).
+
+### Fixed
+- **The approval link pointed to the v1 site**: the address hard-coded in `backend/auth.py` is gone. The link uses `PUBLIC_BASE_URL`, or the first `PRESENCE_ALLOWED_ORIGINS` entry.
+- **승인 링크가 v1 사이트를 가리켰다**: `backend/auth.py`에 적힌 주소를 지웠다. 링크는 `PUBLIC_BASE_URL`, 없으면 `PRESENCE_ALLOWED_ORIGINS`의 첫 주소를 쓴다.
+- **An account whose email has a `/` could not be approved or deleted** (404). The admin routes now accept it.
+- **`/`가 든 이메일로 만든 계정은 승인도 삭제도 되지 않았다**(404). 관리자 경로가 이제 받는다.
+
+### Infra
+- Not deployed yet. Steps and checks are in `docs/runbooks/deploy.md` §5-24.
+- 아직 배포하지 않았다. 절차와 확인 방법은 `docs/runbooks/deploy.md` §5-24에 있다.
+
 ## v2.49.0 — 2026-12-21
 
 ### Added
