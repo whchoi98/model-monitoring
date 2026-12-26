@@ -28,8 +28,8 @@
 - **`/`가 든 이메일로 만든 계정은 승인도 삭제도 되지 않았다**(404). 관리자 경로가 이제 받는다.
 
 ### Infra
-- Not deployed yet. Steps and checks are in `docs/runbooks/deploy.md` §5-24.
-- 아직 배포하지 않았다. 절차와 확인 방법은 `docs/runbooks/deploy.md` §5-24에 있다.
+- Deployed on 2026-12-26 (image `v254b680`, still 60 channels). Production response times, median of three without the CloudFront cache: 24 h trend 6.6 s → 3.8 s, 168 h trend 14.5 s → 10.0 s, 168 h bench trend 6.3 s → 3.8 s, latest results 6.9 s → 1.5 s. The rest of the 168 h trend is mostly disk reads in the database (ADR-046). Record: `docs/reviews/2026-12-26-v250-deployment.md`.
+- 2026-12-26에 배포했다(이미지 `v254b680`, 60채널 그대로). 운영 응답 시간은 CloudFront 캐시를 빼고 3회 중앙값으로 24시간 추이 6.6초에서 3.8초, 168시간 추이 14.5초에서 10.0초, 벤치 168시간 추이 6.3초에서 3.8초, 최신 결과 6.9초에서 1.5초가 됐다. 168시간 추이의 남은 시간은 대부분 DB의 디스크 읽기다(ADR-046). 배포 기록은 `docs/reviews/2026-12-26-v250-deployment.md`에 있다.
 
 ## v2.49.0 — 2026-12-21
 

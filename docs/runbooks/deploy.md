@@ -2076,7 +2076,8 @@ curl -s "https://$CF_DOMAIN/api/parity/latest" | jq --arg re "$NEW" '{run: .run.
 
 ### 5-24. v2.50.0 배포 경로와 확인 (관리자 화면, 조회 개선, 로그인 제한)
 
-**아직 배포하지 않았다(2026-12-26).** 아래 기댓값은 코드, 테스트, 로컬 PostgreSQL 측정에서 읽은 값이다.
+**2026-12-26에 배포했다(UTC 14:11:56부터 14:14:51까지, 이미지 `v254b680`).** 병합 전 브랜치 `feat/admin-page-sql-trends-login-limits`에서 배포했다.
+아래 1, 2, 3번과 비회원 화면은 확인했다. `admin`으로 로그인한 `/admin` 화면은 관리자 비밀번호가 필요해 운영에서 확인하지 않았다. 배포 기록은 `docs/reviews/2026-12-26-v250-deployment.md`에 있다.
 
 **v2.50.0의 변경**(ADR-046): 새 env, IAM, DB 스키마, CDK 리소스, 채널은 없다. backend와 frontend 이미지가 둘 다 바뀐다. 배포 방법은 §5-23의
 첫째 경로와 같다. GPT 6.3 Astra를 대기하는 동안은 `cdk/`를 v2.46.1의 것(커밋 `0592668`)으로 쓴다. `cdk diff`의 기댓값은 task def 9개의 이미지
@@ -2087,10 +2088,11 @@ REGION=ap-northeast-2
 CF_DOMAIN=$(aws cloudformation describe-stacks --region $REGION --stack-name BedrockMonitor-Edge \
   --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDomain'].OutputValue" --output text)
 
-# 1. 조회 시간. 배포 직전과 배포 뒤에 같은 명령으로 잰다
-for u in "auto-probe/trend?hours=24" "auto-probe/trend?hours=168" "gptbench/trend?hours=168" "results/latest"; do
-  curl -s -o /dev/null -w "%{http_code} %{time_total}s $u\n" "https://$CF_DOMAIN/api/$u"
+# 1. 조회 시간. 배포 직전과 배포 뒤에 같은 명령으로 잰다. CloudFront가 30초 동안 캐시하므로 `_` 값을 바꿔 캐시를 피한다
+for u in "auto-probe/trend?hours=24" "auto-probe/trend?hours=168" "gptbench/trend?hours=168" "results/latest?v=1"; do
+  curl -s -o /dev/null -w "%{http_code} %{time_total}s $u\n" "https://$CF_DOMAIN/api/$u&_=$RANDOM"
 done
+# 2026-12-26 중앙값: 3.8초, 10.0초, 3.8초, 1.5초(배포 전 6.6초, 14.5초, 6.3초, 6.9초)
 
 # 2. 로그인 제한. 없는 아이디로 확인한다(이 주소의 20회 상한 중 5회를 쓴다)
 for i in 1 2 3 4 5 6; do
