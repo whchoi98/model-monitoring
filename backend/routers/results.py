@@ -24,6 +24,9 @@ _DEFAULT_STATS_WINDOW = timedelta(hours=24)
 # 브라우저가 자기 시계로 계산해 보내므로 거부(422)하지 않고 하한으로 당겨 읽으며, 응답 start_time은 당긴 값이다
 # (기본 24h 창처럼 실제로 쓴 하한을 돌려준다). start_time=1970-01-01이 보존 테이블 전체를 읽던 경로(2026-09-30 점검).
 _MAX_STATS_LOOKBACK = timedelta(days=31)
+# latest가 보는 기간. 기간이 없으면 GROUP BY model_id가 보존 중인 행 전체(60일, 약 100만 행)를 훑어 요청마다 7초가 걸렸다
+# (2026-12-26 점검). 가장 드문 프로브도 하루 안에 여러 번 돌므로 24h면 살아 있는 채널이 모두 들어온다.
+_LATEST_WINDOW = timedelta(hours=24)
 _YIELD_PER = 2000  # 한 번에 가져오는 행 수(PostgreSQL은 서버 측 커서 — 전체 시간 상한은 streamed_read, 넘으면 503)
 # run_id는 1 이상만 받는다(0, 음수 → 422). stats는 기본 창과 31일 하한을 run_id is None으로 고르고 run_id 필터는 값이
 # 참일 때만 걸었으므로, run_id=0이 두 상한을 모두 건너뛰고 보존 중인 success 행 전체를 읽었다(2026-09-30 통합 리뷰).
@@ -190,16 +193,18 @@ def get_stats(
 def get_latest_results(
     db: Session = Depends(get_db),
 ):
-    """Get the most recent result for each model.
+    """Get the most recent result of the last 24 hours for each model.
 
     Returns one result per model_id, ordered by timestamp descending.
     """
+    since = datetime.now(timezone.utc) - _LATEST_WINDOW
     # Subquery to find the max id per model (most recent result)
     subq = (
         db.query(
             ProbeResult.model_id,
             func.max(ProbeResult.id).label("max_id"),
         )
+        .filter(ProbeResult.timestamp >= since)
         .group_by(ProbeResult.model_id)
         .subquery()
     )

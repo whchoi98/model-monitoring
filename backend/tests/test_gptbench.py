@@ -432,7 +432,7 @@ def _reference_trend(session_factory, hours):
                 grp = cyc[cts]
                 ok = [r for r in grp if r.status == "success"]
                 points.append(gr.TrendPoint(
-                    cycle_ts=cts,
+                    cycle_ts=gr._as_aware(cts),  # SQLite는 naive로 돌려준다 — 응답은 언제나 UTC(Z)다
                     median_ttfb_ms=gr._median([r.ttfb_ms for r in ok]),
                     median_ttft_ms=gr._median([r.ttft_ms for r in ok]),
                     median_gap_ms=gr._median([r.gap_ms for r in ok]),

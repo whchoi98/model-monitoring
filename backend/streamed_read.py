@@ -16,7 +16,7 @@ stream_rows(query, what=...)는 조회를 돌며 행마다 시작 이후 경과 
 상한은 database._STATEMENT_TIMEOUT_MS(같은 env, 같은 기본값)를 호출할 때 읽는다. 0 이하면 statement_timeout=0처럼 상한이 없다.
 query는 아직 실행하지 않은 Query(.yield_per 적용)를 넘긴다 — 실행한 Result를 넘기면 실행 시간이 상한에서 빠진다.
 
-쓰는 곳: 공개 조회 라우터(reliability multi-channel, efficiency score, cost trend, results stats)는 stream_rows_or_503으로 503을
+쓰는 곳: 공개 조회 라우터(reliability multi-channel, efficiency score, results stats)는 stream_rows_or_503으로 503을
 돌려주고, insights_runner(collect_stats_for_window, run_once)는 stream_rows를 쓴다 — 예외는 호출자가 처리한다(run_once의
 except → -1, stream-regenerate의 error 이벤트, regenerate 스레드는 run_once의 -1).
 """

@@ -6,7 +6,8 @@ import logging
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import desc, func
+from fastapi.responses import JSONResponse
+from sqlalchemy import case, desc, func
 from sqlalchemy.orm import Session
 
 import auto_prober as prober_service
@@ -16,6 +17,7 @@ from auto_prober import auto_prober
 from database import get_db
 from latest_results import latest_auto_rows
 from models import ProbeRun, ProbeResult
+from time_bucket import bucket_start, epoch_bucket
 from visibility import hidden_patterns, visible_only
 from schemas import ProbeResultResponse
 
@@ -43,58 +45,110 @@ def _result_response(row: ProbeResult) -> ProbeResultResponse:
     )
 
 
-class _Bucket:
-    """모델×시각버킷 하나의 집계 결과 (trend 응답 row와 동일 속성 + min/max 밴드)."""
-
-    __slots__ = ("model_id", "model_name", "timestamp", "ttft_ms",
-                 "total_latency_ms", "tps", "status", "category",
-                 "ttft_ms_min", "ttft_ms_max",
-                 "total_latency_ms_min", "total_latency_ms_max",
-                 "tps_min", "tps_max")
-
-    def __init__(self, **kw):
-        for k in self.__slots__:
-            setattr(self, k, kw.get(k))
+def _trend_filters(query, cutoff: datetime, category: str | None):
+    """추이 두 경로(원본 행, 시간 집계)가 같이 쓰는 조건 — 완료된 자동 run, 기간, 카테고리, 숨김 라벨."""
+    query = query.join(ProbeRun, ProbeResult.run_id == ProbeRun.id).filter(
+        ProbeRun.is_auto == 1,
+        ProbeRun.status == "completed",
+        ProbeResult.timestamp >= cutoff,
+    )
+    if category:
+        query = query.filter(ProbeResult.category == category)
+    return visible_only(query, ProbeResult.model_name)
 
 
-def _downsample_hourly(rows):
-    """(model_name, 시각 정시 버킷)별 성공 행의 metric 평균. null metric은 제외.
+def _raw_trend(db: Session, cutoff: datetime, category: str | None) -> list[dict]:
+    """프로브 행 그대로(5분 해상도). min과 max는 없다 — 밴드는 집계 구간에서만 그린다."""
+    # 성능 (2026-07-08): ORM 전체 컬럼 로드(output_text 응답 전문 포함) + run_id IN 리스트가
+    # hours=24 기준 1.87MB DB I/O·수 초 지연을 유발 → 응답에 쓰는 컬럼만 SELECT + JOIN.
+    rows = _trend_filters(
+        db.query(
+            ProbeResult.model_id,
+            ProbeResult.model_name,
+            ProbeResult.timestamp,
+            ProbeResult.ttft_ms,
+            ProbeResult.total_latency_ms,
+            ProbeResult.tps,
+            ProbeResult.status,
+            ProbeResult.category,
+        ),
+        cutoff, category,
+    ).order_by(ProbeResult.timestamp)
+    return [
+        {
+            "model_id": model_id,
+            "model_name": model_name,
+            "timestamp": _utc_iso(timestamp),
+            "ttft_ms": ttft,
+            "total_latency_ms": latency,
+            "tps": tps,
+            "status": status,
+            "category": row_category,
+            "ttft_ms_min": None,
+            "ttft_ms_max": None,
+            "total_latency_ms_min": None,
+            "total_latency_ms_max": None,
+            "tps_min": None,
+            "tps_max": None,
+        }
+        for model_id, model_name, timestamp, ttft, latency, tps, status, row_category in rows
+    ]
 
-    실패 소요 시간은 성공 응답 지연과 섞지 않는다. 실패만 있는 버킷은 null metric으로 보존.
-    status는 버킷 내 성공이 하나라도 있으면 success.
-    category는 버킷 내 첫 값 — 카테고리 필터 지정 시엔 모두 동일, 미지정 시 혼합 대표값.
+
+def _hourly_trend(db: Session, cutoff: datetime, category: str | None) -> list[dict]:
+    """(model_name, 정시 버킷)별 성공 행의 평균, 최소, 최대. null metric은 제외.
+
+    실패 소요 시간은 성공 응답 지연과 섞지 않는다. 실패만 있는 버킷은 null metric으로 보존하고,
+    status는 버킷 내 성공이 하나라도 있으면 success다.
+    category는 필터를 지정하면 그 값이고, 지정하지 않으면 여러 카테고리가 섞인 버킷의 대표값(사전순 첫 값)일 뿐이다.
+
+    집계는 DB가 한다(ADR-046). 168h의 11만 행을 Python으로 가져와 묶으면 0.5 vCPU 태스크에서 12초가 걸렸다.
     """
-    groups: dict[tuple, list] = {}
-    for r in rows:
-        if r.timestamp is None:
-            continue
-        bucket_ts = r.timestamp.replace(minute=0, second=0, microsecond=0)
-        groups.setdefault((r.model_name, bucket_ts), []).append(r)
+    bucket = epoch_bucket(ProbeResult.timestamp, 3600)
+    success = ProbeResult.status == "success"
 
-    def stats(values):
-        vals = [v for v in values if v is not None]
-        if not vals:
-            return None, None, None
-        return sum(vals) / len(vals), min(vals), max(vals)
+    def stats(column):
+        value = case((success, column))
+        return func.avg(value), func.min(value), func.max(value)
 
-    out = []
-    for (model_name, bucket_ts), items in groups.items():
-        successful = [i for i in items if i.status == "success"]
-        ttft_avg, ttft_min, ttft_max = stats(i.ttft_ms for i in successful)
-        lat_avg, lat_min, lat_max = stats(i.total_latency_ms for i in successful)
-        tps_avg, tps_min, tps_max = stats(i.tps for i in successful)
-        out.append(_Bucket(
-            model_id=items[0].model_id,
-            model_name=model_name,
-            timestamp=bucket_ts,
-            ttft_ms=ttft_avg, ttft_ms_min=ttft_min, ttft_ms_max=ttft_max,
-            total_latency_ms=lat_avg, total_latency_ms_min=lat_min, total_latency_ms_max=lat_max,
-            tps=tps_avg, tps_min=tps_min, tps_max=tps_max,
-            status="success" if successful else "error",
-            category=items[0].category,
-        ))
-    out.sort(key=lambda b: b.timestamp)
-    return out
+    rows = (
+        _trend_filters(
+            db.query(
+                bucket.label("bucket"),
+                ProbeResult.model_name,
+                func.min(ProbeResult.model_id),
+                func.min(ProbeResult.category),
+                func.count(case((success, 1))),
+                *stats(ProbeResult.ttft_ms),
+                *stats(ProbeResult.total_latency_ms),
+                *stats(ProbeResult.tps),
+            ),
+            cutoff, category,
+        )
+        .group_by(bucket, ProbeResult.model_name)
+        # 버킷 안의 순서는 첫 프로브 시각 — 화면의 계열 순서가 수집 순서를 따른다.
+        .order_by(bucket, func.min(ProbeResult.timestamp), ProbeResult.model_name)
+    )
+    return [
+        {
+            "model_id": model_id,
+            "model_name": model_name,
+            "timestamp": bucket_start(epoch).isoformat(),
+            "ttft_ms": ttft,
+            "total_latency_ms": latency,
+            "tps": tps,
+            "status": "success" if successes else "error",
+            "category": row_category,
+            "ttft_ms_min": ttft_min,
+            "ttft_ms_max": ttft_max,
+            "total_latency_ms_min": latency_min,
+            "total_latency_ms_max": latency_max,
+            "tps_min": tps_min,
+            "tps_max": tps_max,
+        }
+        for (epoch, model_name, model_id, row_category, successes,
+             ttft, ttft_min, ttft_max, latency, latency_min, latency_max, tps, tps_min, tps_max) in rows
+    ]
 
 
 @router.get("/status")
@@ -198,68 +252,20 @@ def get_latest(
 
 @router.get("/trend")
 def get_trend(
-    response: Response,
     hours: float = Query(default=24, gt=0, le=168),
     category: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
     """Return time-series data from auto-probe runs within the given time window.
 
-    category 지정 시 그 카테고리의 결과만 반환.
+    category 지정 시 그 카테고리의 결과만 반환. 24h를 넘으면 정시 버킷 집계다 — 168h 원본은 56k행/13MB JSON이라
+    전송·Recharts 렌더링 모두 마비된다. 5분 해상도는 24h 이하에서만 유지한다.
     """
-    response.headers["Cache-Control"] = _CACHE_CONTROL
     cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
-
-    # 성능 (2026-07-08): ORM 전체 컬럼 로드(output_text 응답 전문 포함) + run_id IN 리스트가
-    # hours=24 기준 1.87MB DB I/O·수 초 지연을 유발 → 응답에 쓰는 컬럼만 SELECT + JOIN.
-    q = (
-        db.query(
-            ProbeResult.model_id,
-            ProbeResult.model_name,
-            ProbeResult.timestamp,
-            ProbeResult.ttft_ms,
-            ProbeResult.total_latency_ms,
-            ProbeResult.tps,
-            ProbeResult.status,
-            ProbeResult.category,
-        )
-        .join(ProbeRun, ProbeResult.run_id == ProbeRun.id)
-        .filter(
-            ProbeRun.is_auto == 1,
-            ProbeRun.status == "completed",
-            ProbeResult.timestamp >= cutoff,
-        )
-    )
-    if category:
-        q = q.filter(ProbeResult.category == category)
-    rows = visible_only(q, ProbeResult.model_name).order_by(ProbeResult.timestamp).all()
-
-    # 24h 초과 조회는 시간 버킷 평균으로 다운샘플링 — 168h 원본은 56k행/13MB JSON이라
-    # 전송·Recharts 렌더링 모두 마비. 5분 해상도는 24h 이하에서만 유지한다.
-    # (Python 집계: date_trunc 등 PG 전용 SQL을 피해 sqlite 테스트와 호환, 수만 행 수준에선 ms 단위.)
-    if hours > 24:
-        rows = _downsample_hourly(rows)
-
-    # 원본(비집계) 행은 min/max가 없으므로 getattr 기본값 None — 밴드는 집계 구간에서만 그려짐.
-    return [
-        {
-            "model_id": r.model_id,
-            "model_name": r.model_name,
-            "timestamp": _utc_iso(r.timestamp),
-            "ttft_ms": r.ttft_ms,
-            "total_latency_ms": r.total_latency_ms,
-            "tps": r.tps,
-            "status": r.status,
-            "category": r.category,
-            "ttft_ms_min": getattr(r, "ttft_ms_min", None),
-            "ttft_ms_max": getattr(r, "ttft_ms_max", None),
-            "total_latency_ms_min": getattr(r, "total_latency_ms_min", None),
-            "total_latency_ms_max": getattr(r, "total_latency_ms_max", None),
-            "tps_min": getattr(r, "tps_min", None),
-            "tps_max": getattr(r, "tps_max", None),
-        }
-        for r in rows
-    ]
+    build = _hourly_trend if hours > 24 else _raw_trend
+    # JSONResponse를 직접 돌려준다. 목록을 그대로 돌려주면 FastAPI의 jsonable_encoder가 1만여 행의 값을 하나씩 다시
+    # 훑는다 — 값은 이미 JSON 기본형(str, float, None)이라 그 단계가 필요 없다.
+    return JSONResponse(build(db, cutoff, category), headers={"Cache-Control": _CACHE_CONTROL})
 
 
 @router.get("/categories")

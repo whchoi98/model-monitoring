@@ -25,19 +25,18 @@ from fastapi import Depends
 from database import get_db
 from models import ProbeResult
 from visibility import hidden_patterns
-from price_history import as_utc, with_row_cost
-from streamed_read import stream_rows_or_503
+from price_history import with_row_cost
+from time_bucket import bucket_start, epoch_bucket
 from window_spec import parse_window
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/cost", tags=["cost"])
 
 # 세 엔드포인트의 창 상한 30d — 비용 화면(1h, 6h, 24h, 7d, 30d)의 가장 긴 창. 공개 엔드포인트라 상한이 곧 요청 하나의
-# 스캔 상한이다 — 넘는 창은 422 (window_spec, 2026-09-30 /analysis OOM). summary, channel-compare는 DB에서 GROUP BY로
-# 합친 모델별 행만 받아 메모리는 O(모델)이지만, 창만큼 probe_results와 price_history 조인을 훑으므로 같은 상한을 둔다.
+# 스캔 상한이다 — 넘는 창은 422 (window_spec, 2026-09-30 /analysis OOM). 세 조회 모두 DB에서 GROUP BY로 합친 행만 받아
+# 메모리는 O(모델)(trend는 O(버킷 × 모델))이지만, 창만큼 probe_results와 price_history 조인을 훑으므로 같은 상한을 둔다.
 # trend는 화면 호출자가 없다.
 _MAX_WINDOW = timedelta(days=30)
-_YIELD_PER = 2000  # trend가 한 번에 가져오는 행 수(PostgreSQL은 서버 측 커서 — 전체 시간 상한은 streamed_read, 넘으면 503)
 
 
 def _channel(model_id: str) -> str:
@@ -227,39 +226,20 @@ def get_cost_trend(
     since = datetime.now(timezone.utc) - delta
     bucket_min = 60 if delta >= timedelta(hours=12) else 5
 
-    # date_trunc를 사용하지 않고 Python으로 bucket 계산 (DB-portable). 비용은 행 단위 시점 단가.
-    # 행을 모아 두지 않고 나눠 읽으면서 bucket에 바로 더한다 — 메모리는 bucket × 모델.
-    query, row_cost = with_row_cost(
-        db.query(
-            ProbeResult.model_name,
-            ProbeResult.timestamp,
-        )
-    )
+    # 비용은 행 단위 시점 단가라 조인한 뒤 DB에서 bucket × 모델로 더한다(ADR-046) — 받는 행은 결과 점의 수와 같다.
+    bucket = epoch_bucket(ProbeResult.timestamp, bucket_min * 60)
+    query, row_cost = with_row_cost(db.query(bucket.label("bucket"), ProbeResult.model_name))
     rows = (
-        query.add_columns(row_cost.label("cost"))
+        query.add_columns(func.sum(row_cost))
         .filter(ProbeResult.timestamp >= since)
         .filter(ProbeResult.status == "success")
         .filter(*[~ProbeResult.model_name.contains(p) for p in hidden_patterns()])
-        .yield_per(_YIELD_PER)
+        .group_by(bucket, ProbeResult.model_name)
     )
-    rows = stream_rows_or_503(rows, route=f"GET /api/cost/trend window={window!r}")
-
-    bucket_seconds = bucket_min * 60
-    points_map: dict[tuple[str, str], float] = {}
-    for r in rows:
-        if r.cost is None:
-            continue
-        cost = float(r.cost)
-        # bucket start: floor timestamp to bucket_min (SQLite는 naive로 돌려주므로 UTC로 고정)
-        ts = as_utc(r.timestamp).replace(microsecond=0)
-        epoch = int(ts.timestamp())
-        bucket_epoch = (epoch // bucket_seconds) * bucket_seconds
-        bucket_iso = datetime.fromtimestamp(bucket_epoch, tz=timezone.utc).isoformat()
-        key = (bucket_iso, r.model_name)
-        points_map[key] = points_map.get(key, 0.0) + cost
-
     points = [
-        TrendPoint(bucket=k[0], model_name=k[1], cost_usd=round(v, 6))
-        for k, v in sorted(points_map.items())
+        TrendPoint(bucket=bucket_start(epoch).isoformat(), model_name=model_name, cost_usd=round(float(cost), 6))
+        # DB의 문자 정렬 규칙은 환경마다 달라 여기서 정렬한다("GPT 6 Sol"과 "GPT 6.1 Sol"의 순서가 바뀐다).
+        for epoch, model_name, cost in sorted(rows, key=lambda row: (row[0], row[1]))
+        if cost is not None  # 유효한 단가가 하나도 없는 모델
     ]
     return CostTrend(window=window, since=since.isoformat(), bucket_minutes=bucket_min, points=points)

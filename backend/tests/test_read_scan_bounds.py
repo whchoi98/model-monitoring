@@ -21,12 +21,12 @@ timeout)을 더해도 success만 세는 응답(분석, 비용 추이, 결과 통
 가장 최근 시각의 행 중 먼저 본 행의 것이다.
 
 스캔 상한: SQL 캡처(before_cursor_execute)로 probe_results의 Text 열(prompt, output_text)을 SELECT하지 않는지
-확인한다. 분석 두 엔드포인트는 GROUP BY로 센 값만, 신뢰성, 효율성, 비용 추이, 결과 통계는 쓰는 열만 stream_results로
+확인한다. 분석 두 엔드포인트와 비용 추이는 GROUP BY로 합친 값만, 신뢰성, 효율성, 결과 통계는 쓰는 열만 stream_results로
 읽는다. 창 상한(분석과 비용 추이 30d, 신뢰성과 효율성 7d)을 넘거나 읽을 수 없는 window는 DB를 읽기 전에 422이고,
 결과 통계는 run_id 없이 31일보다 이른 start_time을 31일 전으로 당긴다. 결과 통계와 목록은 run_id가 1보다 작으면 DB를
 읽기 전에 422다(run_id=0이 두 상한을 건너뛰던 경로).
 
-시간 상한: statement_timeout은 서버 측 커서의 FETCH마다 따로 걸리므로 stream_results로 읽는 네 엔드포인트는
+시간 상한: statement_timeout은 서버 측 커서의 FETCH마다 따로 걸리므로 stream_results로 읽는 세 엔드포인트는
 streamed_read.stream_rows_or_503이 같은 상한으로 전체 경과 시간을 잰다 — 가짜 시계로 넘기면 행 중간에서 503이다.
 """
 
@@ -338,7 +338,8 @@ def test_results_stats_label_is_the_first_row_seen_at_the_latest_timestamp(tie_e
 # ───────────────────────────────────────────────────────────────────────
 
 ANALYSIS_PATHS = ("/api/analysis/stop-reasons", "/api/analysis/output-length")
-STREAMED_PATHS = ("/api/reliability/multi-channel", "/api/efficiency/score", "/api/cost/trend", "/api/results/stats")
+STREAMED_PATHS = ("/api/reliability/multi-channel", "/api/efficiency/score", "/api/results/stats")
+GROUPED_PATHS = (*ANALYSIS_PATHS, "/api/cost/trend")  # DB가 GROUP BY로 합친 행만 받는다
 _TEXT_COLUMNS = ("probe_results.prompt", "probe_results.output_text")
 _OVER_30D = ["31d", "3650d", "99999h", "721h", "43201m"]
 _OVER_7D = ["8d", "3650d", "99999h", "169h", "10081m"]
@@ -369,7 +370,7 @@ def _items(body: dict) -> list:
             or body.get("channels") or [])
 
 
-@pytest.mark.parametrize("path", ANALYSIS_PATHS)
+@pytest.mark.parametrize("path", GROUPED_PATHS)
 @pytest.mark.parametrize("query", ["", "?window=30d&category=reasoning"])
 def test_analysis_reads_grouped_counts_not_entities(env, path, query):
     client, statements = env
@@ -406,13 +407,12 @@ def test_reliability_reads_error_message_only_for_failed_rows(env):
 
 
 # 나눠 읽는 조회의 전체 시간 상한. statement_timeout은 문장 하나의 상한이라 서버 측 커서(yield_per)에는 FETCH마다 따로
-# 걸린다 — 네 엔드포인트는 streamed_read.stream_rows_or_503이 같은 상한(database._STATEMENT_TIMEOUT_MS)으로 전체 경과
+# 걸린다 — 세 엔드포인트는 streamed_read.stream_rows_or_503이 같은 상한(database._STATEMENT_TIMEOUT_MS)으로 전체 경과
 # 시간을 재고, 넘으면 커서를 닫고 503이다(2026-09-30 v2.32.1 통합 리뷰). 가짜 시계는 부를 때마다 1초씩 가고 상한은 5초다 —
 # 시작 시각을 한 번 잰 뒤 행마다 재므로 여섯 번째 행(경과 6초)에서 멈춘다.
 _STREAMED_DEFAULT_GOLDENS = {
     "/api/reliability/multi-channel": "reliability_default",
     "/api/efficiency/score": "efficiency_default",
-    "/api/cost/trend": "cost_trend_default",
     "/api/results/stats": "results_stats_default",
 }
 
