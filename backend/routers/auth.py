@@ -8,14 +8,15 @@ import threading
 
 import boto3
 from botocore.exceptions import ClientError
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
+import login_limits
 from auth import (
     ADMIN_EMAIL,
-    PUBLIC_BASE_URL,
+    public_base_url,
     hash_password,
     verify_password,
     create_access_token,
@@ -32,6 +33,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 class LoginRequest(BaseModel):
     # 로그인은 기존 username(이메일 형식 도입 이전 계정 포함)도 받아야 하므로 EmailStr 강제 안 함.
+    # 비밀번호 하한도 가입(8자)보다 낮은 예전 값 4자를 유지한다 — 그 전에 만든 계정이 로그인할 수 있어야 한다.
     username: str = Field(min_length=2, max_length=100)
     password: str = Field(min_length=4, max_length=100)
 
@@ -39,7 +41,7 @@ class LoginRequest(BaseModel):
 class RegisterRequest(BaseModel):
     # 회원가입은 반드시 이메일 형식 — 관리자 승인 알림 + 향후 사용자 알림에 사용.
     username: EmailStr
-    password: str = Field(min_length=4, max_length=100)
+    password: str = Field(min_length=8, max_length=100)
 
 
 class TokenResponse(BaseModel):
@@ -102,13 +104,17 @@ def _send_approval_email(username: str, approve_url: str):
 # ---------------------------------------------------------------------------
 
 @router.post("/login", response_model=TokenResponse)
-def login(body: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == body.username).first()
-    if not user or not verify_password(body.password, user.password_hash):
+def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    attempt = login_limits.admit_login(request, body.username)
+    with login_limits.refund_on_failure(attempt):
+        user = db.query(User).filter(User.username == body.username).first()
+        matches = user is not None and verify_password(body.password, user.password_hash)
+    if not matches:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="아이디 또는 비밀번호가 올바르지 않습니다",
         )
+    login_limits.login_succeeded(attempt)
 
     if user.approved != 1:
         raise HTTPException(
@@ -121,27 +127,33 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/register", response_model=UserResponse, status_code=201)
-def register(body: RegisterRequest, db: Session = Depends(get_db)):
-    existing = db.query(User).filter(User.username == body.username).first()
+def register(body: RegisterRequest, request: Request, db: Session = Depends(get_db)):
+    attempt = login_limits.admit_registration(request)
+    with login_limits.refund_on_failure(attempt):
+        existing = db.query(User).filter(User.username == body.username).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="이미 존재하는 아이디입니다",
         )
 
-    user = User(
-        username=body.username,
-        password_hash=hash_password(body.password),
-        approved=0,
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+    attempt = login_limits.admit_new_account(attempt)
+    with login_limits.refund_on_failure(attempt):
+        user = User(
+            username=body.username,
+            password_hash=hash_password(body.password),
+            approved=0,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
 
-    # Build approval URL and send email
-    approve_token = create_approve_token(user.id)
-    approve_url = f"{PUBLIC_BASE_URL}/api/auth/approve?token={approve_token}"
-    _send_approval_email(user.username, approve_url)
+    # Build approval URL and send email. 메일이 가지 않아도 관리자 화면(/admin)에서 승인할 수 있다.
+    base_url = public_base_url()
+    if base_url:
+        _send_approval_email(user.username, f"{base_url}/api/auth/approve?token={create_approve_token(user.id)}")
+    else:
+        logger.warning("approval email skipped: PUBLIC_BASE_URL and PRESENCE_ALLOWED_ORIGINS are both unset")
 
     return user
 

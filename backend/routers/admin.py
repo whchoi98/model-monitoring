@@ -6,6 +6,7 @@ JWT 인증 + username=='admin' 체크로 보호. 일반 사용자는 호출 불�
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Dict
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 from auth import get_current_user
 from database import get_db
 from models import Insight, ProbeResult, ProbeRun, User
+from price_history import as_utc
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -78,6 +80,7 @@ class UserRow(BaseModel):
     id: int
     username: str
     approved: int
+    created_at: datetime | None = None
 
 
 class UserListResponse(BaseModel):
@@ -93,7 +96,8 @@ def list_users(
     _ensure_admin(user)
     rows = db.query(User).order_by(User.id).all()
     return UserListResponse(users=[
-        UserRow(id=u.id, username=u.username, approved=u.approved or 0)
+        UserRow(id=u.id, username=u.username, approved=u.approved or 0,
+                created_at=as_utc(u.created_at))
         for u in rows
     ])
 
@@ -103,7 +107,8 @@ class UserActionResponse(BaseModel):
     message: str
 
 
-@router.delete("/users/{username}", response_model=UserActionResponse)
+# {username:path} — 이메일의 @ 앞에는 "/"가 올 수 있고, %2F는 라우팅 전에 "/"로 풀린다.
+@router.delete("/users/{username:path}", response_model=UserActionResponse)
 def delete_user(
     username: str,
     db: Session = Depends(get_db),
@@ -122,7 +127,7 @@ def delete_user(
     return UserActionResponse(ok=True, message=f"user '{username}' deleted")
 
 
-@router.post("/users/{username}/approve", response_model=UserActionResponse)
+@router.post("/users/{username:path}/approve", response_model=UserActionResponse)
 def approve_user(
     username: str,
     db: Session = Depends(get_db),

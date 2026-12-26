@@ -35,7 +35,15 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto", bcrypt__rounds
 security = HTTPBearer(auto_error=False)
 
 ADMIN_EMAIL = "whchoi98@gmail.com"
-PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "https://d1ra694ytoup3r.cloudfront.net")
+
+
+def public_base_url() -> Optional[str]:
+    """승인 메일 링크의 앞부분 — PUBLIC_BASE_URL, 없으면 PRESENCE_ALLOWED_ORIGINS의 첫 주소(운영에 이미 설정돼 있다).
+
+    둘 다 없으면 None이다. 코드에 주소를 적어 두지 않는다 — v1 배포의 주소가 남아 있어 승인 링크가 다른 사이트를 가리켰다.
+    """
+    configured = os.environ.get("PUBLIC_BASE_URL") or os.environ.get("PRESENCE_ALLOWED_ORIGINS", "").split(",")[0]
+    return configured.strip().rstrip("/") or None
 
 
 def hash_password(password: str) -> str:
