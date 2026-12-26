@@ -2726,7 +2726,7 @@ New:
 (cd cdk && npm test)
 (cd cdk && npm run typecheck)
 (cd cdk && npm run lint)
-(cd cdk && CDK_DEFAULT_ACCOUNT=061525506239 CDK_DEFAULT_REGION=ap-northeast-2 AWS_REGION=ap-northeast-2 \
+(cd cdk && CDK_DEFAULT_ACCOUNT=$(aws sts get-caller-identity --query Account --output text) CDK_DEFAULT_REGION=ap-northeast-2 AWS_REGION=ap-northeast-2 \
   npx cdk synth BedrockMonitor-Scheduler --quiet -o "$(mktemp -d)/cdk.out" && echo SYNTH_OK)
 ```
 

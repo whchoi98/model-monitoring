@@ -213,7 +213,7 @@ cd frontend && npm test && npm run typecheck && npm run test:e2e   # vitest + ts
 cd cdk && npm test                                     # jest
 
 # Container build/push (production) — IMMUTABLE TAG REQUIRED
-REGION=ap-northeast-2; ACCT=061525506239
+REGION=ap-northeast-2; ACCT=$(aws sts get-caller-identity --query Account --output text)
 TAG="v$(date +%s)"   # NEVER use :latest in production task def
 docker build --no-cache --pull --platform linux/arm64 -t bedrock-monitor-backend:$TAG backend/
 # frontend는 RUM build args 필수 (누락 시 RUM 꺼진 이미지) — 값은 .env.example/SSM 참고

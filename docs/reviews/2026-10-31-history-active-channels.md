@@ -70,8 +70,8 @@ OpenAI Mantle us-east-2, us-west-2 7채널은 라벨이 숨김 패턴에 걸리�
 | PricingSync | `ve5e8121` | 20 |
 
 ```text
-Backend: 061525506239.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-backend-v2:ve5e8121@sha256:f0107522391adc980f63c4c65b0aac6c633d845fd1d1cf096c677e250857686e
-Frontend: 061525506239.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-frontend:ve5e8121@sha256:2ab26e93cfb3393a0b46c01e118b03a66e140bd014828309ff5f07dd05ba5b9d
+Backend: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-backend-v2:ve5e8121@sha256:f0107522391adc980f63c4c65b0aac6c633d845fd1d1cf096c677e250857686e
+Frontend: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-frontend:ve5e8121@sha256:2ab26e93cfb3393a0b46c01e118b03a66e140bd014828309ff5f07dd05ba5b9d
 ```
 
 롤백 지점은 v2.39.0(`v4dc439a`, digest는 [2026-10-27-v239-deployment.md](2026-10-27-v239-deployment.md))이다. 스키마와 env 변경이 없으므로
