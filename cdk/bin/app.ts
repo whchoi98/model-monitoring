@@ -29,6 +29,12 @@ const prefix = "BedrockMonitor";
 // ap-northeast-2: pl-22a6434b.
 const cloudFrontPrefixListId = app.node.tryGetContext("cloudFrontPrefixListId") as string | undefined;
 
+// Internal ALB 인증서. cdk.json에는 계정 ID를 두지 않으므로 ARN의 ACCOUNT 자리를 배포 계정으로 채운다.
+const albCertificateArn = (app.node.tryGetContext("albCertificateArn") as string | undefined)?.replace(
+  ":ACCOUNT:",
+  `:${env.account ?? cdk.Aws.ACCOUNT_ID}:`,
+);
+
 // 스택 등록 순서.
 const network = new NetworkStack(app, `${prefix}-Network`, { env });
 
@@ -56,7 +62,7 @@ const appServices = new AppServicesStack(app, `${prefix}-AppServices`, {
   jwtSecretParam: data.jwtSecretParam,
   agentCoreMemoryAccessPolicy: agentCore.memoryAccessPolicy,
   agentCoreMemoryIdParam: agentCore.memoryIdParam,
-  albCertificateArn: app.node.tryGetContext("albCertificateArn") as string | undefined,
+  albCertificateArn,
 });
 
 // EdgeStack: CloudFront + VPC Origin (Internal ALB). 같은 리전(ap-northeast-2)에 배포.

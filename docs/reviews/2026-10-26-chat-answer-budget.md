@@ -70,8 +70,8 @@
 | PricingSync | `v9b9149b` | 16 |
 
 ```text
-Backend: 061525506239.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-backend-v2:v9b9149b@sha256:5e35a277281c5cbc437579fec432973156aab970534612e64427f4268c7d6d35
-Frontend: 061525506239.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-frontend:v6d662bf@sha256:46ee9b5895aa0266c1ccf63fc563a818c9c201f4565a30faf7066ba305421bd1
+Backend: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-backend-v2:v9b9149b@sha256:5e35a277281c5cbc437579fec432973156aab970534612e64427f4268c7d6d35
+Frontend: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-frontend:v6d662bf@sha256:46ee9b5895aa0266c1ccf63fc563a818c9c201f4565a30faf7066ba305421bd1
 ```
 
 ## v2.37.1 운영 반영 (06:12–06:17 UTC)
@@ -105,6 +105,6 @@ Frontend: 061525506239.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-fron
 | PricingSync | `v705c6ea` | 17 |
 
 ```text
-Backend: 061525506239.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-backend-v2:v705c6ea@sha256:3edd8a24b57aa197614425824cdaabfc92b96f2dcfadf5d8ad3869b12f4ccec6
-Frontend: 061525506239.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-frontend:v705c6ea@sha256:bf480d29f286a3d0e71a33d3bb9f2c1d2e6e03a67233b851ebead7fb322efd7c
+Backend: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-backend-v2:v705c6ea@sha256:3edd8a24b57aa197614425824cdaabfc92b96f2dcfadf5d8ad3869b12f4ccec6
+Frontend: 123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/bedrock-monitor-frontend:v705c6ea@sha256:bf480d29f286a3d0e71a33d3bb9f2c1d2e6e03a67233b851ebead7fb322efd7c
 ```

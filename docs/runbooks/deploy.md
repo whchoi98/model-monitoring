@@ -8,7 +8,7 @@
    `CDK_DEFAULT_REGION`을 채우므로 기본 리전이 다르면 먼저 `export AWS_REGION=ap-northeast-2`. us-east-1 bootstrap은 필요 없다.
 3. **ACM 인증서 2개**
    - ALB internal listener용 (ADR-005) — ALB와 같은 **ap-northeast-2** 인증서. `-c albCertificateArn`으로 주입
-     (운영 계정 값은 `cdk/cdk.json` context에 있다).
+     (운영 계정 값은 `cdk/cdk.json` context에 있다. ARN의 `ACCOUNT` 자리는 `cdk/bin/app.ts`가 배포 계정 ID로 채운다).
    - CloudFront 대체 도메인용 — **us-east-1** 인증서(CloudFront viewer cert 제약). EdgeStack은 ARN으로 가져오기만
      하므로(`fromCertificateArn`) us-east-1에 스택이나 bootstrap은 없다. 기본값은 운영 계정의 `llm-monitor.whchoi.net`과
      `*.whchoi.net` 인증서 — 다른 계정은 `-c monitorDomain=… -c monitorCertArn=…`.
