@@ -188,7 +188,7 @@ npx cdk deploy --all --require-approval never \
 ```
 
 이후 릴리스는 위 경고 블록의 `--exclusively BedrockMonitor-AppServices BedrockMonitor-Scheduler` 형태를 쓴다.
-`alarmEmail`을 빼고 `BedrockMonitor-Observability`를 배포하면 SNS 이메일 구독이 삭제된다.
+`alarmEmail`을 빼고 `BedrockMonitor-Observability`를 배포하면 SNS 이메일 구독이 삭제된다. 이 스택은 사용자 결정(2026-12-26)으로 배포하지 않는다(ADR-046).
 
 `-c existingVpcId=vpc-xxx -c appSubnetIds=... -c dataSubnetIds=...` 옵션으로 기존 VPC 재사용 가능 (`cdk/cdk.json` context에는
 운영 계정의 VPC/서브넷/ALB 인증서 값이 들어 있다 — 다른 계정은 `-c`로 덮어쓴다).
@@ -2073,6 +2073,39 @@ curl -s "https://$CF_DOMAIN/api/parity/latest" | jq --arg re "$NEW" '{run: .run.
 - 롤백은 배포 직전 이미지 digest를 다시 배포하는 것이다. 결정 시점의 운영은 backend `v64a9bee`(작업 정의 `:104`), frontend `v47c4256`(`:110`)이고
   v2.46.1의 `cdk/`로 배포한다(`rollback.md` "배포 전 롤백 포인트 기록"대로 배포 직전에 digest를 다시 적는다). 되돌리면 6채널은 등록되지 않고
   저장된 행과 `price_history` 행은 남는다. 다음 FeaturesVerify 런은 7모델 1,365셀로 돌아간다.
+
+### 5-24. v2.50.0 배포 경로와 확인 (관리자 화면, 조회 개선, 로그인 제한)
+
+**아직 배포하지 않았다(2026-12-26).** 아래 기댓값은 코드, 테스트, 로컬 PostgreSQL 측정에서 읽은 값이다.
+
+**v2.50.0의 변경**(ADR-046): 새 env, IAM, DB 스키마, CDK 리소스, 채널은 없다. backend와 frontend 이미지가 둘 다 바뀐다. 배포 방법은 §5-23의
+첫째 경로와 같다. GPT 6.3 Astra를 대기하는 동안은 `cdk/`를 v2.46.1의 것(커밋 `0592668`)으로 쓴다. `cdk diff`의 기댓값은 task def 9개의 이미지
+교체뿐이다. 예약 태스크의 동작은 그대로이고 backend 이미지를 함께 쓰므로 같이 갱신한다.
+
+```bash
+REGION=ap-northeast-2
+CF_DOMAIN=$(aws cloudformation describe-stacks --region $REGION --stack-name BedrockMonitor-Edge \
+  --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDomain'].OutputValue" --output text)
+
+# 1. 조회 시간. 배포 직전과 배포 뒤에 같은 명령으로 잰다
+for u in "auto-probe/trend?hours=24" "auto-probe/trend?hours=168" "gptbench/trend?hours=168" "results/latest"; do
+  curl -s -o /dev/null -w "%{http_code} %{time_total}s $u\n" "https://$CF_DOMAIN/api/$u"
+done
+
+# 2. 로그인 제한. 없는 아이디로 확인한다(이 주소의 20회 상한 중 5회를 쓴다)
+for i in 1 2 3 4 5 6; do
+  curl -s -o /dev/null -w "%{http_code} " -X POST "https://$CF_DOMAIN/api/auth/login" -H 'Content-Type: application/json' \
+    -d '{"username":"limit-check@example.com","password":"wrong-password"}'
+done; echo
+# 기댓값: 401 401 401 401 401 429. 백엔드 태스크가 둘 이상이면 429가 더 늦게 나온다
+
+# 3. 채널 수는 그대로다
+curl -s "https://$CF_DOMAIN/api/auto-probe/status" | jq .expected_model_count   # 60
+```
+
+- 화면 확인(KO, EN, 390px): `admin`으로 로그인하면 실행 묶음에 "사용자 관리"가 나오고 `/admin`에 승인 대기가 먼저 나온다. 다른 계정과 비회원에게는
+  메뉴가 없고 주소로 열면 안내만 나온다. 가입 비밀번호는 8자부터 받는다.
+- 롤백: backend와 frontend 이미지를 배포 직전 digest(v2.49.0, `v882cb10`)로 되돌린다. 스키마가 그대로라 데이터는 손댈 것이 없다.
 
 ## 6. 후속 배포 (코드만 변경 시)
 

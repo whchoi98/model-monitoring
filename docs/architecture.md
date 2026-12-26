@@ -211,7 +211,7 @@ Every scheduled task uses the backend image with a command override, 0.5 vCPU / 
 | Resource | Role |
 |----------|------|
 | CloudWatch log groups | `/ecs/{backend,frontend,autoprober,insights,parityrun,gptbench,features,explorer,pricingsync}`, 14-day retention |
-| CloudWatch alarms × 7 | ALB 5xx ratio, ALB latency, backend and frontend running task count, RDS CPU, storage, connections |
+| CloudWatch alarms × 7 | ALB 5xx ratio, ALB latency, backend and frontend running task count, RDS CPU, storage, connections. In the code only: the Observability stack is not deployed, by user decision (ADR-046) |
 | CloudWatch dashboard `BedrockMonitor-v2` | 4 graph widgets plus an alarm status widget |
 | SNS topic `bedrock-monitor-alarms` | Alarm fan-out |
 | RUM (aws-rum-pipeline) | Page views, dwell time, Web Vitals, JS errors; `NEXT_PUBLIC_RUM_*` injected at frontend build time (ADR-024) |
@@ -222,7 +222,7 @@ Every scheduled task uses the backend image with a command override, 0.5 vCPU / 
 |---------|-------|
 | Transport | Viewer to CloudFront over HTTPS (TLS 1.2_2021); CloudFront to ALB over HTTP 80 through the VPC Origin, private to the VPC, until `edge-stack.ts` switches the origin to `HTTPS_ONLY` |
 | WAF | Not attached yet (see Edge) |
-| Authentication | JWT bearer (24 h) with bcrypt passwords; register requires an email username and admin approval; `/api/admin/*` is admin only |
+| Authentication | JWT bearer (24 h) with bcrypt passwords; register requires an email username and admin approval (`/admin` page, v2.50.0); login and register attempts are limited per client address (ADR-046); `/api/admin/*` is admin only |
 | Secrets | Secrets Manager (DB), SSM SecureString (JWT key, Anthropic key and workspace, OpenAI bearer) injected as ECS secrets |
 | Private networking | ALB, RDS, and tasks in private subnets; AWS API traffic over interface endpoints |
 
@@ -504,7 +504,7 @@ flowchart LR
 | 리소스 | 역할 |
 |--------|------|
 | CloudWatch log groups | `/ecs/{backend,frontend,autoprober,insights,parityrun,gptbench,features,explorer,pricingsync}`, 14일 보존 |
-| CloudWatch alarms × 7 | ALB 5xx 비율, ALB 지연, backend, frontend 실행 태스크 수, RDS CPU, 스토리지, 연결 수 |
+| CloudWatch alarms × 7 | ALB 5xx 비율, ALB 지연, backend, frontend 실행 태스크 수, RDS CPU, 스토리지, 연결 수. 코드에만 있다. Observability 스택은 사용자 결정으로 배포하지 않는다(ADR-046) |
 | CloudWatch dashboard `BedrockMonitor-v2` | 그래프 위젯 4개 + 알람 상태 위젯 1개 |
 | SNS topic `bedrock-monitor-alarms` | 알람 fan-out |
 | RUM (aws-rum-pipeline) | 페이지뷰, 체류 시간, Web Vitals, JS 에러, `NEXT_PUBLIC_RUM_*`는 frontend 빌드 타임 주입 (ADR-024) |
@@ -515,7 +515,7 @@ flowchart LR
 |------|------|
 | 전송 구간 | 뷰어에서 CloudFront는 HTTPS(TLS 1.2_2021), CloudFront에서 ALB는 VPC Origin을 거친 VPC 내부 HTTP 80이며 `edge-stack.ts`가 origin을 `HTTPS_ONLY`로 바꿀 때까지 유지 |
 | WAF | 아직 미연결 (Edge 참고) |
-| 인증 | JWT bearer(24시간) + bcrypt 비밀번호, 가입은 이메일 username과 관리자 승인 필수, `/api/admin/*`는 관리자 전용 |
+| 인증 | JWT bearer(24시간) + bcrypt 비밀번호, 가입은 이메일 username과 관리자 승인 필수(`/admin` 화면, v2.50.0), 로그인과 가입 시도는 접속 주소별로 제한(ADR-046), `/api/admin/*`는 관리자 전용 |
 | 시크릿 | Secrets Manager(DB), SSM SecureString(JWT 키, Anthropic 키와 workspace, OpenAI bearer)을 ECS secrets로 주입 |
 | 프라이빗 네트워킹 | ALB, RDS, 태스크는 프라이빗 서브넷, AWS API 트래픽은 인터페이스 엔드포인트 경유 |
 

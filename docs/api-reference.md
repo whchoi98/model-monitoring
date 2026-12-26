@@ -58,18 +58,28 @@ Login and receive JWT token. Only approved accounts can login.
 { "access_token": "string", "token_type": "bearer", "username": "string" }
 ```
 
+**Attempt limits (v2.50.0, ADR-046).** Five failed attempts in 15 minutes per client address and username, and 20 per address.
+Past either limit the response is HTTP 429 with `Retry-After` (seconds) and a Korean `detail`, before the password is checked. A
+successful login is not counted and clears that username's failures from the address; an attempt that ends in a server error is not
+counted either. There is no limit per username alone, so
+nobody can lock another account out. Counters live in the backend process.
+
 ### POST /api/auth/register
 Register a new account (starts in pending approval state).
 
 **Request:**
 ```json
-{ "username": "email address (EmailStr enforced, v2.1.0)", "password": "string (4-100 chars)" }
+{ "username": "email address (EmailStr enforced, v2.1.0)", "password": "string (8-100 chars, 4 until v2.49.0)" }
 ```
 
 **Response (201):**
 ```json
 { "id": 1, "username": "string", "approved": 0 }
 ```
+
+Five requests per hour per client address and 30 new accounts per hour in total, then HTTP 429 with `Retry-After` (v2.50.0). The approval email
+links to `PUBLIC_BASE_URL`, or to the first origin of `PRESENCE_ALLOWED_ORIGINS`; with neither set no email is sent. An
+administrator can approve the account on `/admin` either way.
 
 ### GET /api/auth/approve?token=TOKEN
 One-click approval link (sent to admin via email). Returns HTML response.
@@ -149,7 +159,8 @@ from the result is unmeasured, not a successful channel.
 Returns automatic-run samples by result timestamp. `hours` is a positive number
 up to 168; fractional windows are accepted. `category` is optional. Windows
 over 24 hours use hourly averages and min–max values from successful calls;
-failed-only buckets retain null metrics.
+failed-only buckets retain null metrics. The hourly buckets are aggregated in SQL since v2.50.0 (ADR-046); without the filter
+their `category` is the alphabetically first workload in the bucket.
 
 ### GET /api/auto-probe/categories
 Workload preset list from `auto_prober.WORKLOAD_PRESETS`, in rotation order — the valid values of the `category` filter above.
@@ -253,7 +264,7 @@ Query stored probe results (manual and automatic), newest first. All filters are
 (default 0). `run_id` must be 1 or more; 0 and negatives are HTTP 422 (v2.32.1). Rows whose label matches `HIDDEN_MODEL_PATTERNS` are excluded — by default `(1P)` (the dormant 1P channels) and, since v2.39.0, `Claude Opus 4.7`, `Claude Opus 4.6`, `Claude Sonnet 4.6`, `Claude Haiku 4.5` and `GPT 5.4` (the families left out of monitoring, ADR-034; their stored rows stay in the database), and, since v2.42.0, `Claude Fable 5 (` (ADR-037 — the parenthesis is part of the pattern: matching is a substring, and `Claude Fable 5` alone would also hide the Fable 5.1 and 5.2 labels), and, since v2.43.0, `Claude Opus 4.8` and `GPT 5.5` (ADR-038; neither matches a remaining label). v2.43.0 to v2.44.x also hid `GPT 5.6`; v2.45.0 took that pattern out when it brought GPT 5.6 Sol, Terra and Luna back (ADR-040), so their stored rows are returned again (their 1P labels stay hidden by `(1P)`). The same patterns apply to every read endpoint below (reliability, efficiency, cost, analysis, auto-probe, insights, chat tools, pricing, the GPT on AWS bench and the parity matrix). Setting the env replaces the whole default.
 
 ### GET /api/results/latest
-Latest results across all models.
+Latest result of each model with a result in the last 24 hours (the whole retention period until v2.49.0).
 
 ### GET /api/results/stats
 Statistics: avg, p50, p95, p99 per model, successful probes only. Optional `start_time`, `end_time`, `run_id`, `category`.
@@ -369,7 +380,7 @@ unit price in effect at its `timestamp`: `backend/price_history.py` joins `probe
 `model_id` match and the row's time range (`effective_from` up to the next price's `effective_from`, rows in status `seed` or
 `verified`), and computes `row_cost = (input_tokens × input_per_mtok + output_tokens × output_per_mtok) / 1,000,000`. Summary and
 channel-compare sum those row costs; a model without a price row has a null cost (shown as "-") while its tokens still count in
-the totals, and channel-compare keeps adding a null as 0. Trend buckets use the same per-row costs. Before v2.30.0 costs were
+the totals, and channel-compare keeps adding a null as 0. Trend buckets use the same per-row costs and are summed in SQL since v2.50.0. Before v2.30.0 costs were
 computed at query time from `backend/pricing.py` (removed), so a price change re-priced every past row (ADR-025 rule, now
 superseded). The time before the first PricingSync run is priced with the seed (`pricing_seed.py`, effective from
 1970-01-01): price changes made before v2.30.0 are not reconstructed, and the 11 channels whose code price was wrong (Bedrock
@@ -387,7 +398,7 @@ is HTTP 422 with a Korean `detail` before any query; before v2.32.1 every `windo
 (`3650d` scanned the whole retained table), a negative one returned empty totals and an overflowing one was a 500. The same
 rules hold for every `window=` below, each with its own cap.
 
-**Streamed reads (v2.32.1).** `/api/reliability/multi-channel`, `/api/efficiency/score`, `/api/cost/trend` and `/api/results/stats`
+**Streamed reads (v2.32.1).** `/api/reliability/multi-channel`, `/api/efficiency/score` and `/api/results/stats`
 read their rows in batches through a server-side cursor, where the database `statement_timeout` (`DB_STATEMENT_TIMEOUT_MS`,
 30 s) applies to each FETCH only. `streamed_read.stream_rows_or_503` bounds the whole read by the same limit: past it the
 cursor is closed and the response is HTTP 503 with a Korean `detail` ("DB 조회가 30초 안에 끝나지 않아 중단했습니다. 잠시 후 다시 시도해
@@ -789,16 +800,17 @@ unknown families last; GPT 5.6 Terra and 5.5 left in v2.43.0 and GPT 5.5 stays o
 
 ### GET /api/gptbench/trend?hours=24
 Per-cycle median TTFB/TTFT/GAP and error count per channel (`series[].points[]`), `hours` 1–168 (default 24; 169+ → 422), complete cycles only.
-The cap matches the UI's largest range (7 d) and is lowered from 720 in v2.28.0: this public endpoint aggregates in Python, and a 720 h
-request at 18 channels (v2.28.0) loaded every row as an ORM object (~1 GB RSS, OOM risk on the 1 GiB backend task). It now reads only the seven
-columns it aggregates (`model_id`, `model_name`, `cycle_ts`, `status`, `ttfb_ms`, `ttft_ms`, `gap_ms`) with the same response.
+The cap matches the UI's largest range (7 d) and is lowered from 720 in v2.28.0, when a 720 h request at 18 channels loaded every row as an
+ORM object (~1 GB RSS, OOM risk on the 1 GiB backend task). Since v2.50.0 PostgreSQL computes the medians (`percentile_cont`) and the backend
+reads one row per cycle and channel, with the same response.
 
 ---
 
 ## Admin (Admin Only — `username == "admin"`)
 
 ### GET /api/admin/users · DELETE /api/admin/users/{username} · POST /api/admin/users/{username}/approve
-User management.
+User management, used by the `/admin` page (v2.50.0). Each row of the list has `id`, `username`, `approved` (0 or 1) and
+`created_at` (ISO 8601, UTC, or null; added in v2.50.0).
 
 ### POST /api/admin/reset-monitoring-data
 Purge stored probe data.

@@ -12,6 +12,7 @@ from `src/components/` in `AppShell` (header, page title, `FloatingChat`).
 - `page.tsx` — `/` dashboard (`AutoDashboard`); `?view=manual` switches to the manual probe view (`useProbeStream`, results/charts/compare tabs, history). `useSearchParams` is read inside `<Suspense>`
 - `chat/page.tsx` — `/chat`, the popup-window target of `FloatingChat` (Firefox/Safari). Renders `ChatPanel variant="popup"` without `AppShell` (no header, no floating button); chat is public; same-origin cookies isolate guests, while an optional auth token associates a verified member
 - `prompts/page.tsx` — login gate via `useAuth()`, then `PromptsPanel`
+- `admin/page.tsx` — `/admin` (v2.50.0, ADR-046): `AdminUsersPanel` for the `admin` account, otherwise a notice with a login button for visitors. The gate only decides what to draw; the backend checks every `/api/admin/*` call
 - `models/`, `parity/`, `gpt-on-aws/`, `claude-features/`, `cost/`, `pricing/` (v2.30.0, `PricingPanel`), `reliability/`, `efficiency/`, `analysis/` — one-line pages: `<AppShell navKey="…"><Panel /></AppShell>`
 
 ## Rules

@@ -81,7 +81,9 @@ model-monitoring/
 │   ├── stream_watchdog.py   # 스트림 wall-clock watchdog — prober·gptbench 공용 (v2.28.2)
 │   ├── label_repair.py      # 기동 시 저장 행 model_name을 카탈로그 라벨로 정정 (v2.22.1)
 │   ├── visibility.py        # 조회 노출 필터 — HIDDEN_MODEL_PATTERNS (기본 `(1P)` v2.19.1 + v2.39.0에 모니터링에서 뺀 `Claude Opus 4.7`, `Claude Opus 4.6`, `Claude Sonnet 4.6`, `Claude Haiku 4.5`, `GPT 5.4` + v2.42.0에 뺀 `Claude Fable 5 (`(괄호까지 — 부분일치라 5.1, 5.2 라벨을 피한다) + v2.43.0에 뺀 `Claude Opus 4.8`, `GPT 5.5`(그때 함께 넣은 `GPT 5.6`은 v2.45.0에 그 계열을 되살리며 뺐다) — 모든 조회 라우터, 벤치(`/api/gptbench/*`)와 패리티(`/api/parity/latest`) 포함)
-│   ├── streamed_read.py     # yield_per 조회 전체 시간 상한 stream_rows / stream_rows_or_503 — reliability, efficiency, cost trend, results stats, insights (v2.32.1)
+│   ├── time_bucket.py       # 시간 묶음 SQL epoch_bucket(PostgreSQL, SQLite) — auto-probe와 cost trend (v2.50.0, ADR-046)
+│   ├── login_limits.py      # 로그인과 회원가입 시도 제한, client_ip(X-Forwarded-For 오른쪽에서 두 번째) (v2.50.0)
+│   ├── streamed_read.py     # yield_per 조회 전체 시간 상한 stream_rows / stream_rows_or_503 — reliability, efficiency, results stats, insights (v2.32.1)
 │   ├── window_spec.py       # 공개 조회 ?window= 파서 parse_window(max_window) — 상한 초과, 0 이하, 읽을 수 없는 창, datetime 범위 초과는 422, 단위 없는 값은 24h (analysis와 cost 30d, reliability와 efficiency 7d, v2.32.1)
 │   ├── tests/               # pytest (python3.12)
 │   ├── prober.py            # Probe logic (Bedrock + Anthropic CP + OpenAI Mantle/Global/US/1P), AVAILABLE_MODELS (63개 활성 — v2.49.0, v2.48.0은 57개, v2.47.0은 56개, v2.46.0은 53개, v2.45.0은 51개, v2.44.0은 45개, 1P 휴면 스펙은 v2.43.0부터 없음, Bedrock in-region 키 bedrock:<region>:<fm-id> v2.32.0, OpenAI Mantle 인리전은 us-east-1만 v2.38.0, Claude Opus 4.7, 4.6, Sonnet 4.6, Haiku 4.5와 GPT 5.4 제외 v2.39.0, Claude Fable 5.2 Global, US, CP v2.41.0, Claude Fable 5 Global, US, CP 제외 v2.42.0, Claude Opus 4.8 Global, US, CP와 GPT 5.6 Sol, Terra, Luna, GPT 5.5 제외 v2.43.0, GPT 6.2 Astra와 GPT 6.2 Sol Global, US, us-east-1 v2.44.0, GPT 5.6 Sol, Terra, Luna Global, us-east-1 복귀 v2.45.0, Amazon Ergo 1.0 Global, US v2.46.0, GPT 6.3 Astra Global, US, us-east-1 v2.47.0(`_OPENAI_MODEL_SPECS` 첫 항목), Claude Opus 5.5 서울 in-region v2.48.0(In-Region 블록 맨 앞), Claude Opus 5.6과 Claude Sonnet 5.6 Global, US, CP v2.49.0(각각 같은 계열의 5.5 바로 앞) — 추론 우선 모델 규칙 `_output_budget`(출력 한도 하한 4096)과 `_tps`(출력 토큰 ÷ 전체 응답 시간)는 Ergo에만 적용), retry, stop_reason capture
@@ -141,6 +143,7 @@ model-monitoring/
 │   │   │   ├── claude-features/page.tsx # Claude API Features 매트릭스 (v2.23.0)
 │   │   │   ├── chat/page.tsx      # 챗봇 팝업 창 (ChatPanel variant="popup")
 │   │   │   ├── prompts/page.tsx   # login-gate + PromptsPanel
+│   │   │   ├── admin/page.tsx     # 사용자 관리 — 승인, 삭제 (admin 전용, v2.50.0)
 │   │   │   ├── cost/page.tsx
 │   │   │   ├── pricing/page.tsx   # 비용 단가 (v2.30.0)
 │   │   │   ├── reliability/page.tsx
@@ -165,6 +168,7 @@ model-monitoring/
 │   │   │   ├── EfficiencyPanel.tsx
 │   │   │   ├── AnalysisPanel.tsx        # v2.1.0
 │   │   │   ├── InsightsPanel.tsx        # SSE stream-regenerate
+│   │   │   ├── AdminUsersPanel.tsx      # 회원 목록, 승인 대기 먼저, 삭제 확인 창 (v2.50.0)
 │   │   │   ├── PromptsPanel.tsx         # OptimizePrompt (대상 Bedrock 21개, v2.49.0에 Claude Opus 5.6과 Claude Sonnet 5.6 Global, US를 더했다, v2.46.0~v2.48.x는 17개 — v2.46.0에 Ergo 1.0 Global, US를 더했다, v2.43.0~v2.45.x는 15개 — v2.39.0에 Claude 4.x 네 패밀리 8개를 뺐고, v2.41.0에 Fable 5.2 Global, US를 더했고, v2.42.0에 Fable 5 Global, US를, v2.43.0에 Opus 4.8 Global, US를 뺐다)
 │   │   │   ├── ModelExplorer.tsx        # 모델 카드 + API 탭(Converse/InvokeModel/Messages/Responses) 코드 예제 (v2.9.x) — v2.40.0부터 예제와 검증 결과는 /api/explorer/latest: 머리글 최근 검증 런, 검증 배지, 변경 표지와 배너(항목 → 해당 API 탭 모달), 검증 실패만 필터, 모달 검증 상자
 │   │   │   ├── ParityPanel.tsx          # 패리티 매트릭스 + 증거 모달 + 수동 트리거 (v2.11.0)
@@ -193,7 +197,7 @@ model-monitoring/
 └── docs/
     ├── architecture.md, api-reference.md
     ├── images/architecture/ # README와 architecture.md의 구성도(architecture-{en,ko}.svg, png)와 인포그래픽(infographic-{en,ko}-{light,dark}.svg, png) — scripts/readme-art/build.sh로 생성 (v2.44.1)
-    ├── decisions/ADR-*.md   # 001~045 중 012, 014, 015, 016은 결번
+    ├── decisions/ADR-*.md   # 001~046 중 012, 014, 015, 016은 결번
     └── runbooks/deploy.md, rollback.md, troubleshooting.md
 ```
 
@@ -374,7 +378,8 @@ Claude Platform on AWS 채널(anthropic:*)도 기본값에서는 매 사이클 �
 
 - **JWT Bearer** (24h), `JWT_SECRET_KEY` 32자 이상 강제
 - **Password**: passlib bcrypt (`bcrypt>=4.0,<4.1` 고정)
-- **Register**: `username`은 **EmailStr** 검증 강제 (v2.1.0). approved=0 → admin SES → approved=1 → login
+- **Register**: `username`은 **EmailStr** 검증 강제 (v2.1.0). approved=0 → 관리자가 `/admin`에서 승인(v2.50.0, SES identity가 없어 승인 메일은 가지 않는다) → approved=1 → login. 가입 비밀번호는 8자 이상(로그인은 예전 계정 때문에 4자)
+- **시도 제한 (v2.50.0, ADR-046)**: 로그인은 주소 × 아이디 15분 5회와 주소 15분 20회, 가입은 주소 1시간 5회와 전체 1시간 새 계정 30개. 서버 오류로 끝난 시도는 세지 않는다. 넘으면 429와 `Retry-After`. 아이디만으로 세는 상한은 두지 않는다(누구나 admin을 잠글 수 있다). 프로세스 메모리라 태스크마다 따로 센다
 - **Admin email**: `whchoi98@gmail.com` (`backend/auth.py:ADMIN_EMAIL`)
   - SES region: `us-east-1`. **Sandbox 모드 시 sender/recipient 둘 다 verified identity 필요**
 - **Public**: `/api/health`, `/api/auth/{login,register,approve}`, 모든 조회 GET — `/api/auto-probe/*`, `/api/results/*`, `/api/models`, `/api/cost/*`, `/api/reliability/*`, `/api/efficiency/*`, `/api/analysis/*`, `/api/parity/{catalog,latest,evidence}`, `/api/features/{catalog,latest,evidence}`, `/api/explorer/latest`, `/api/gptbench/*`, `/api/pricing`, `/api/pricing/export`, `/api/insights`·`/latest`, `GET /api/prompts`, `GET /api/probes/{run_id}`
@@ -461,7 +466,7 @@ Scheduler role의 `ecs:RunTask` Resource는 **task def family `:*` wildcard** �
 | `JWT_SECRET_KEY` | (필수, 32자 이상) | placeholder 거부 |
 | `SEED_ADMIN_USERNAME` | `admin` | 시드 admin username |
 | `SEED_ADMIN_PASSWORD` | (필수, 8자 이상) | admin 시드 비번 (변경 시 자동 rotate) |
-| `PUBLIC_BASE_URL` | `https://d36s7ml54xwemr.cloudfront.net` | 승인 이메일 링크 base |
+| `PUBLIC_BASE_URL` | (선택, CDK 미주입) | 승인 이메일 링크 base. 없으면 `PRESENCE_ALLOWED_ORIGINS`의 첫 주소, 둘 다 없으면 메일을 보내지 않는다 (v2.50.0) |
 | `PRESENCE_ALLOWED_ORIGINS` | CDK `presenceAllowedOrigins` context | 방문 확인 POST를 허용할 Origin의 쉼표 구분 목록. 운영 별칭과 CloudFront 도메인을 함께 지정한다. 값은 백엔드와 여섯 예약 태스크에 공통 주입한다 |
 | `DATABASE_URL` / `DB_*` | (CDK 주입) | RDS 연결 |
 | `ANTHROPIC_API_KEY` | (CDK 주입, secret) | CP on AWS envelope key |

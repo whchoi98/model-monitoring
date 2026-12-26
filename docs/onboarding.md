@@ -48,7 +48,7 @@ npm run dev
 | `DATABASE_URL` | PostgreSQL connection | `postgresql://postgres:yourpass@localhost:5432/monitoring` |
 | `SEED_ADMIN_USERNAME` | Seed admin username | `admin` |
 | `SEED_ADMIN_PASSWORD` | Initial admin password (8+ chars) | `changeme123` |
-| `PUBLIC_BASE_URL` | Public URL for email links | `https://your-domain.com` |
+| `PUBLIC_BASE_URL` | Public URL for email links (falls back to the first `PRESENCE_ALLOWED_ORIGINS` entry) | `https://your-domain.com` |
 
 > `ADMIN_EMAIL` is hardcoded in `backend/auth.py` (`whchoi98@gmail.com`), not an env var.
 
